@@ -70,7 +70,7 @@ def odds(*lines, market="player_rebounds"):
 def web(monkeypatch):
     """The odds service: what each address answers, and what was asked."""
     class Web:
-        events, odds, asked = [event()], {}, []
+        events, odds, asked, left = [event()], {}, [], "492"
 
     def answer(url, timeout):
         Web.asked.append(url)
@@ -79,10 +79,10 @@ def web(monkeypatch):
         if isinstance(body, Exception):
             raise body
         reply = io.BytesIO(json.dumps(body).encode())
-        reply.headers = {"x-requests-remaining": "492"}
+        reply.headers = {"x-requests-remaining": Web.left}
         return reply
 
-    Web.asked = []
+    Web.asked, Web.odds, Web.left = [], {}, "492"
     monkeypatch.setattr(feed.urllib.request, "urlopen", answer)
     return Web
 

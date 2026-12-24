@@ -35,11 +35,21 @@ def current_team(con, pid):
     return (row[0] if row else None), last[2]
 
 
-def next_game(con, team):
+def pending(con, team, before):
+    """Dates of the team's games before this one whose results are not in the store yet."""
+    return [day for (day,) in con.execute(
+        "select game_date from schedule where (home=:t or away=:t) and game_date<:d "
+        "and game_date > (select coalesce(max(game_date), '') from team_games join teams using(team_id) "
+        "where abbrev=:t) order by 1", {"t": team, "d": before})]
+
+
+def next_game(con, team, on=None):
+    """The team's next game, or its game on that date; None without one."""
     row = con.execute(
-        "select game_date, home, away from schedule where (home=? or away=?) and game_date>=? "
+        "select game_date, home, away from schedule where (home=:t or away=:t) and game_date>=:d "
+        "and (:on is null or game_date=:on) "
         "and game_id not in (select game_id from team_games) order by game_date limit 1",
-        (team, team, today())).fetchone()
+        {"t": team, "d": today(), "on": on}).fetchone()
     if not row:
         return None
     date, home, away = row

@@ -83,6 +83,7 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     <div class="nm">Best bets</div>
     <div class="sub">DraftKings lines, ranked by the model's chance minus what the price needs</div>
     <div class="controls">
+      <select id="b-night" style="flex:1"></select>
       <select id="b-stat" style="flex:1"><option value="reb">rebounds</option><option value="ast">assists</option><option value="pts">points</option><option value="fg3m">threes</option></select>
       <button id="b-get" class="btn">get latest lines</button>
     </div>
@@ -210,26 +211,30 @@ async function loadMatchup(){if(!HID)return;const seq=++mseq;const opp=$('#m-opp
 let bseq=0;
 const odds=p=>(p>0?'+':'')+p,pc=v=>Math.round(100*v)+'%',esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const at=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,b=$('#b-get');b.disabled=!!fresh;if(fresh)$('#b-info').textContent='getting lines…';
- try{const d=await api('/api/bets'+(fresh?'/refresh':'')+'?stat='+stat,fresh?{method:'POST'}:undefined);if(seq!==bseq)return;drawBets(d)}
+async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,night=$('#b-night').value,b=$('#b-get');b.disabled=!!fresh;if(fresh)$('#b-info').textContent='getting lines…';
+ try{const d=await api('/api/bets'+(fresh?'/refresh':'')+'?stat='+stat+(night?'&night='+night:''),fresh?{method:'POST'}:undefined);if(seq!==bseq)return;drawBets(d)}
  catch(e){if(seq===bseq)$('#b-info').textContent=e.message}
  if(seq===bseq)b.disabled=false}
 function betCard(b,what){const n=Math.min(10,b.games);
  return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><div class="nm">'+esc(b.name)+'</div><div class="sub">'+b.team+(b.ha==='H'?' vs ':' @ ')+b.opp+' · '+at(b.tip)+'</div></div><div style="text-align:right"><div class="nm '+(b.gap>0?'over':'sub')+'">'+(b.gap>0?'+':'')+(100*b.gap).toFixed(1)+'</div><div class="sub">value</div></div></div>'
  +'<div style="margin:8px 0 4px;font-weight:700">'+b.side+' '+b.line+' '+what+' at '+odds(b.price)+'</div>'
- +'<div class="sub">model '+pc(b.chance)+' · needs '+pc(b.need)+' · projects '+b.proj+'<br>'+b.side+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'</div>'
+ +'<div class="sub">model '+pc(b.chance)+' · needs '+pc(b.need)+' · projects '+b.proj+'<br>'+b.side+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'</div>'+(b.opened?'<div class="sub">first seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'</div>':'')
  +(b.out.length?'<div class="sub">teammates out: '+b.out.map(esc).join(', ')+'</div>':'')+b.notes.map(t=>'<div class="sub" style="color:#facc15;margin-top:4px">⚠ '+esc(t)+'</div>').join('')+'</div>'}
-function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;
- $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet. Getting them costs about 1 credit a game.':'lines from '+new Date(d.as_of).toLocaleDateString([],{month:'short',day:'numeric'})+' '+at(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left')+(d.bets.length?(d.injuries_as_of?' · injuries from '+d.injuries_from+', '+at(d.injuries_as_of):' · no current injury list, so absences are not counted'):'');
+function when(t){return new Date(t).toLocaleDateString([],{month:'short',day:'numeric'})+' '+at(t)}
+function drawNights(d){const el=$('#b-night'),all=d.night&&!d.nights.includes(d.night)?[d.night,...d.nights]:d.nights;el.classList.toggle('hidden',!all.length);
+ el.innerHTML=all.map(n=>'<option value="'+n+'"'+(n===d.night?' selected':'')+'>'+new Date(n+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+'</option>').join('')}
+function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;drawNights(d);
+ $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet. Getting them costs about 1 credit a game.':'lines from '+when(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left')+(d.bets.length?(d.injuries_as_of?' · injuries from '+d.injuries_from+', '+at(d.injuries_as_of):' · no current injury list, so absences are not counted'):'');
  const good=d.bets.filter(b=>b.gap>=0.03),rest=d.bets.filter(b=>b.gap<0.03);
  let h='';
- if(d.as_of&&!d.bets.length&&!d.unrated.length)h+='<div class="card sub">No '+what+' lines for games still to start. Books usually post them on game day.</div>';
+ if(d.as_of&&!d.bets.length&&!d.unrated.length)h+='<div class="card sub">No '+what+' lines for games still to start. Rebounds and assists are checked every 10 minutes and saved when they go up.</div>';
  if(d.bets.length)h+='<h3>value · '+good.length+' of '+d.bets.length+'</h3>'+(good.map(b=>betCard(b,what)).join('')||'<div class="card sub">Nothing worth a look at these prices.</div>');
  if(rest.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+rest.length+' with little or no value</summary>'+rest.map(b=>betCard(b,what)).join('')+'</details>';
  if(d.unrated.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+d.unrated.length+' not rated</summary><div class="card sub">'+d.unrated.map(u=>esc(u.name)+' '+u.line+': '+esc(u.why)).join('<br>')+'</div></details>';
  if(d.bets.length)h+='<div class="note">Value is in percentage points; under 3 is within the model\'s error. It counts players listed as out, but not limited minutes or late lineup news, and has not been tested against real sportsbook lines: the biggest gaps are also where it is most likely to be missing something.</div>';
+ if(d.moved)h+='<div class="note">After its value picks on first '+what+' lines, the line moved toward the pick '+d.moved.toward+' times and away '+d.moved.away+' times by tip-off'+(d.moved.same?', and did not move '+d.moved.same+' times':'')+'. Clearly more toward than away would be a sign of a real edge; it takes a few hundred picks to tell.</div>';
  $('#b-list').innerHTML=h}
-$('#b-stat').onchange=()=>loadBets();
+$('#b-stat').onchange=$('#b-night').onchange=()=>loadBets();
 $('#b-get').onclick=()=>loadBets(true);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');

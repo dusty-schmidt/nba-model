@@ -1,7 +1,7 @@
 """bets: DraftKings' lines ranked by value, which is the model's chance of winning a bet minus
 the chance its price needs to break even.
 
-A player is rated only when their next game in the store is the game the line is for. Others are
+A player is rated only when the store has their team in the game the line is for. Others are
 listed as unrated, never guessed.
 """
 from datetime import date
@@ -13,6 +13,7 @@ from app.injuries import service as injuries
 from app.projections import service as projections
 
 STATS = tuple(feed.MARKETS)
+VALUE = 0.03  # a smaller gap is within the model's error; the page uses the same figure
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
 NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
@@ -33,6 +34,8 @@ def _chances(res, stat, line):
 
 def _notes(bet, book, res):
     notes, log, today = [], res["log"], res["next"]["date"]
+    for day in res["pending"]:
+        notes.append(f"their {day} game is not counted yet")
     if res["status"]:
         notes.append(f"listed as {res['status']}")
     if res["joined"] is not None and res["joined"] <= NEW_TEAM:
@@ -75,32 +78,70 @@ def _rate(stat, res, tip, line, over, under):
     return bet
 
 
-def best(stat):
-    """The stored lines for one stat, best value first."""
+def direction(side, line, price, now_line, now_price):
+    """Which way a line has moved since a pick: "toward" the pick when the same bet now costs more."""
+    up = now_line - line if side == "over" else line - now_line
+    change = up or round(break_even(now_price) - break_even(price), 3)
+    return "toward" if change > 0 else "away" if change < 0 else "same"
+
+
+def moved(con, stat):
+    """Of the value picks made on first lines, how many lines then moved toward the pick by
+    tip-off: {"toward", "away", "same"}, or None before any game has both copies."""
+    count = {"toward": 0, "away": 0, "same": 0}
+    for event, player, seen, side, line, price in con.execute(
+            "select event_id, player, seen, side, line, price from prop_picks "
+            "where stat=? and gap>=?", (stat, VALUE)):
+        last = con.execute(
+            f"select line, {side}_price from prop_lines where event_id=? and stat=? and player=? "
+            f"and fetched_at>? and commence<=? and {side}_price is not null "
+            "order by fetched_at desc, abs(line-?) limit 1",
+            (event, stat, player, seen, feed.stamp(feed.now()), line)).fetchone()
+        if last:
+            count[direction(side, line, price, *last)] += 1
+    return count if sum(count.values()) else None
+
+
+def keep_picks(con, stat, night):
+    """Remember what the model said about each player's first line."""
+    con.executemany("insert or ignore into prop_picks values (?,?,?,?,?,?,?,?,?)", [
+        (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
+         b["gap"]) for b in best(stat, night)["bets"]])
+    con.commit()
+
+
+def best(stat, night=None):
+    """The stored lines for one stat and night (by default the next with games still to start),
+    best value first."""
     con = store.connect()
-    last = feed.last_fetch(con, stat)
-    out = {"stat": stat, "has_key": bool(settings.odds_api_key), "as_of": last and last[0],
-           "games": last[1] if last else 0, "credits_left": last and last[2],
+    nights = feed.nights(con)
+    night = night or next(iter(nights), None)
+    as_of, lines = feed.current(con, stat, night)
+    out = {"stat": stat, "has_key": bool(settings.odds_api_key), "night": night, "nights": nights,
+           "as_of": as_of, "games": len({row[0] for row in lines}),
+           "credits_left": feed.credits_left(con), "moved": moved(con, stat),
            "injuries_as_of": None, "injuries_from": None, "bets": [], "unrated": []}
-    lines = feed.current(con, stat)
     if not lines:
         return out
     abbrev = names.teams(con)
     people = names.players(con)
-    wanted = {pid for row in lines for pid in people.get(names.plain(row[3]), ())}
-    rated = projections.project_many(con, sorted(wanted), (stat,))
+    first = feed.first_lines(con, stat, {row[0] for row in lines})
+    wanted = {pid for row in lines for pid in people.get(names.plain(row[5]), ())}
+    rated = projections.project_many(con, sorted(wanted), (stat,), night)
     told = [r for r in rated.values() if r["injuries_as_of"]]
     if told:
         out["injuries_as_of"], out["injuries_from"] = told[0]["injuries_as_of"], told[0]["injuries_from"]
-    for tip, home, away, name, line, over, under in lines:
+    for event, seen, tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}
         ids = people.get(names.plain(name), [])
         res = next((rated[p] for p in ids if p in rated and rated[p]["next"]
-                    and {rated[p]["team"], rated[p]["next"]["opp"]} == teams
-                    and rated[p]["next"]["date"] == feed.game_date(tip)), None)
+                    and {rated[p]["team"], rated[p]["next"]["opp"]} == teams), None)
         sits = res and injuries.is_out(res["status"])
         bet = res and not sits and _rate(stat, res, tip, line, over, under)
         if bet:
+            at, was, *prices = first[event, name]
+            opened = {"at": at, "line": was, "price": prices[bet["side"] == "under"]}
+            bet.update(event=event, player=name, seen=seen, opened=opened if at < seen else None)
             out["bets"].append(bet)
         else:
             why = "listed as " + res["status"] if sits else \
@@ -112,6 +153,9 @@ def best(stat):
     return out
 
 
-def refresh(stat):
-    feed.fetch(store.connect(), stat)
-    return best(stat)
+def refresh(stat, night=None):
+    con = store.connect()
+    feed.fetch(con, stat, night)
+    found = best(stat, night)
+    keep_picks(con, stat, found["night"])
+    return found

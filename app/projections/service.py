@@ -48,7 +48,8 @@ _cache = {}
 
 def features(games, stat, upcoming=None):
     """One row of FEATURES for each game after the first MIN_PRIOR, from the games before it
-    only. `upcoming` ({"date", "season", "home"}) adds a last row for a game not yet played."""
+    only. `upcoming` ({"date", "season", "home"}) adds a last row for a game not yet played;
+    "pending" in it lists dates he is due to play before then, which count toward his rest."""
     n = len(games)
     rows = games + [upcoming] if upcoming else games
     i = np.arange(MIN_PRIOR, len(rows))
@@ -87,8 +88,14 @@ def features(games, stat, upcoming=None):
     if stat == "fg3m":  # recent attempts at a long-run percentage pulled toward the league's 35%
         percentage = (before(value, LONG)[0] + 0.35 * 60) / (before(fg3a, LONG)[0] + 60)
         threes = mean(fg3a, WINDOW) * percentage
-    days_off = np.minimum(days[i] - days[i - 1], 30)
-    week = np.minimum(i - np.searchsorted(days[:n], days[i] - 7), 5)
+    previous = days[i - 1]
+    week = i - np.searchsorted(days[:n], days[i] - 7)
+    if upcoming and upcoming.get("pending"):
+        due = [date.fromisoformat(d).toordinal() for d in upcoming["pending"]]
+        previous[-1] = max(due)
+        week[-1] += sum(d >= days[-1] - 7 for d in due)
+    days_off = np.minimum(days[i] - previous, 30)
+    week = np.minimum(week, 5)
     return np.column_stack([
         last20, mean(value, 10), mean(value, 5), sd(value, WINDOW, 1), mean(value, 5) - last20,
         mean(mins, WINDOW), mean(mins, 5), mins[i - 1],
@@ -228,9 +235,10 @@ def resolve(con, name):
     return best[0] if best and best[1] > 0 else None
 
 
-def project_many(con, pids, stats=STATS):
-    """{player: next-game projection and spread}, without those who have too little history. With
-    a game on the schedule it uses that venue and opponent; without one it averages home and away."""
+def project_many(con, pids, stats=STATS, on=None):
+    """{player: projection and spread for the next game, or the game on the date `on`}, without
+    those who have too little history. With a game on the schedule it uses that venue and opponent;
+    without one it averages home and away."""
     c = train(con)
     per = _load(con)
     names = dict(con.execute("select espn_id, name from players"))
@@ -245,9 +253,11 @@ def project_many(con, pids, stats=STATS):
         team, _ = matchups.current_team(con, pid)
         out[pid] = {"pid": pid, "name": names.get(pid, str(pid)), "arch": history[-1]["arch"],
                     "games": len(history), "log": history, "team": team,
-                    "next": matchups.next_game(con, team) if team else None, "stats": {},
+                    "next": matchups.next_game(con, team, on) if team else None, "stats": {},
                     "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
                     "joined": missing.games_with_team(pid) if missing else None, "out": []}
+        ahead = out[pid]["next"]
+        out[pid]["pending"] = matchups.pending(con, team, ahead["date"]) if ahead else []
         if listed and missing and out[pid]["next"] and team in listed["teams"]:
             out[pid].update(injuries_as_of=listed["as_of"], injuries_from=listed["source"])
             out[pid]["out"] = [
@@ -270,7 +280,8 @@ def project_many(con, pids, stats=STATS):
                 (date.fromisoformat(last["date"][:10]) + timedelta(days=2)).isoformat()
             for home in ([r["next"]["ha"] == "H"] * 2 if r["next"] else (False, True)):
                 rows.append(features(r["log"], stat, {
-                    "date": day, "season": last["season"], "home": home})[-1])
+                    "date": day, "season": last["season"], "home": home,
+                    "pending": [] if injuries.is_out(r["status"]) else r["pending"]})[-1])
         rows = np.array(rows)
         means = expect(c, stat, rows).reshape(-1, 2).mean(1)
         informed = means

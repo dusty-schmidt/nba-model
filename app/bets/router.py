@@ -1,4 +1,6 @@
 """bets: HTTP routes. Thin: they check input and call the service."""
+from datetime import date
+
 from fastapi import APIRouter, HTTPException
 
 from app.bets import feed, service
@@ -7,25 +9,29 @@ from app.config import settings
 router = APIRouter(prefix="/api", tags=["bets"])
 
 
-def _check(stat):
+def _check(stat, night):
     if stat not in service.STATS:
         raise HTTPException(400, "stat must be one of " + ", ".join(service.STATS))
+    try:
+        date.fromisoformat(night or "2026-01-01")
+    except ValueError:
+        raise HTTPException(400, "night must be a date like 2026-12-25")
 
 
 @router.get("/bets")
-def bets(stat: str = "reb"):
-    """The last lines fetched for this stat, best value first. Costs nothing."""
-    _check(stat)
-    return service.best(stat)
+def bets(stat: str = "reb", night: str | None = None):
+    """The last lines fetched for this stat and night, best value first. Costs nothing."""
+    _check(stat, night)
+    return service.best(stat, night)
 
 
 @router.post("/bets/refresh")
-def refresh(stat: str = "reb"):
+def refresh(stat: str = "reb", night: str | None = None):
     """Fetch DraftKings' current lines (one credit per game), then the same answer."""
-    _check(stat)
+    _check(stat, night)
     if not settings.odds_api_key:
         raise HTTPException(503, "no odds key yet: run `lab secrets add odds-api.env ODDS_API_KEY`")
     try:
-        return service.refresh(stat)
+        return service.refresh(stat, night)
     except feed.FeedError as error:
         raise HTTPException(502, str(error))

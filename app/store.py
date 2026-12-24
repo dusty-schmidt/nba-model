@@ -65,7 +65,27 @@ CREATE TABLE IF NOT EXISTS prop_fetches (
     fetched_at TEXT NOT NULL,
     stat TEXT NOT NULL,
     games INTEGER NOT NULL,
-    credits_left INTEGER
+    credits_left INTEGER,
+    night TEXT,
+    kind TEXT NOT NULL DEFAULT 'all'
+);
+CREATE TABLE IF NOT EXISTS prop_events (
+    event_id TEXT PRIMARY KEY,
+    commence TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS prop_picks (
+    event_id TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    player TEXT NOT NULL,
+    seen TEXT NOT NULL,
+    side TEXT NOT NULL,
+    line REAL NOT NULL,
+    price INTEGER NOT NULL,
+    chance REAL NOT NULL,
+    gap REAL NOT NULL,
+    PRIMARY KEY (event_id, stat, player)
 );
 CREATE TABLE IF NOT EXISTS prop_lines (
     fetched_at TEXT NOT NULL,
@@ -111,6 +131,10 @@ def connect():
         con.executescript(SCHEMA)
     if "source" not in [r[1] for r in con.execute("PRAGMA table_info(injury_lists)")]:
         con.execute("ALTER TABLE injury_lists ADD COLUMN source TEXT NOT NULL DEFAULT 'ESPN'")
+        con.commit()
+    if "kind" not in [r[1] for r in con.execute("PRAGMA table_info(prop_fetches)")]:
+        con.execute("ALTER TABLE prop_fetches ADD COLUMN night TEXT")
+        con.execute("ALTER TABLE prop_fetches ADD COLUMN kind TEXT NOT NULL DEFAULT 'all'")
         con.commit()
     return con
 
