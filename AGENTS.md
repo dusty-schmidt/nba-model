@@ -63,6 +63,7 @@ or removing a feature touches one place.
 - `app/store.py`: the SQLite store (schema and idempotent upserts), shared by every feature.
 - `app/players/`: players, their cards and the league leaders (`/api/state`, `/api/players`,
   `/api/player/<id>`, `/api/leaders`).
+- `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.

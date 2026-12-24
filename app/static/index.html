@@ -12,9 +12,11 @@ header{position:sticky;top:0;background:rgba(11,14,20,.94);backdrop-filter:blur(
 h1{font-size:19px;font-weight:800}#hdr-sub{font-size:12px;color:var(--tx2)}
 main{max-width:760px;margin:0 auto;padding:14px 14px 30px}
 .hidden{display:none!important}
-input[type=search],select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:16px;margin:6px 0 10px}
+input[type=search],input[type=number],select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card2);color:var(--tx);font-size:16px;margin:6px 0 10px}
 .controls{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
 .controls select{width:auto;flex:0 0 70px;margin:0}
+.controls input[type=number]{width:90px;margin:0;text-align:center}
+.over{color:#4ade80}.under{color:#f87171}
 .btn{background:var(--acc);color:#12100d;border:0;border-radius:10px;padding:11px 14px;font-weight:700;font-size:14px}
 .btn.alt{background:var(--card2);color:var(--tx);border:1px solid var(--line)}
 .btn[disabled]{opacity:.5}
@@ -62,6 +64,17 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
   <div id="plist" class="list"></div>
   <div id="pdetail"></div>
 </section>
+<section id="v-hits" class="hidden">
+  <input id="hsearch" type="search" placeholder="Player for hit rates…" autocomplete="off">
+  <div id="hlist" class="list"></div>
+  <div class="controls">
+    <select id="h-stat"><option value="pts">pts</option><option value="reb">reb</option><option value="ast">ast</option><option value="fg3m">3pm</option><option value="stl">stl</option><option value="blk">blk</option><option value="tov">tov</option></select>
+    <button id="h-down" class="btn alt">−</button>
+    <input id="h-line" type="number" step="0.5" min="0" inputmode="decimal" placeholder="line">
+    <button id="h-up" class="btn alt">+</button>
+  </div>
+  <div id="hdetail"></div>
+</section>
 <section id="v-arch" class="hidden">
   <div class="card">
     <div class="nm">cluster-count accuracy</div>
@@ -107,6 +120,7 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
 </main>
 <nav class="tabs">
   <button data-v="players" class="on"><span class="ic">🏀</span>Players</button>
+  <button data-v="hits"><span class="ic">📊</span>Hits</button>
   <button data-v="arch"><span class="ic">🧩</span>Archetypes</button>
   <button data-v="project"><span class="ic">🎯</span>Project</button>
   <button data-v="model"><span class="ic">⚙️</span>Model</button>
@@ -117,7 +131,7 @@ const PAL=["#f97316","#38bdf8","#4ade80","#f472b6","#a78bfa","#facc15","#fb7185"
 const STATS=["minutes","pts","reb","ast","stl","blk","tov","fg3m"];
 let ARCH_LOADED=false;
 async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function show(v){['players','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel()}
+function show(v){['players','hits','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel()}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function spark(vals){if(!vals.length)return'';const w=Math.max(vals.length*12,120),h=64,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const pts=vals.map((v,i)=>((i*(w/((vals.length-1)||1))).toFixed(1))+','+((h-8-((v-mn)/rg)*(h-16)).toFixed(1))).join(' ');return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#f97316" stroke-width="2.5"/></svg><div class="note">last '+vals.length+' games, pts · min '+mn+' · max '+mx+'</div>'}
 let deb;
@@ -143,6 +157,23 @@ h+='<h3>form</h3>'+spark(d.spark);
 if(d.recent.length){h+='<h3>last '+d.recent.length+' games</h3><div class="scroll"><table><tr><th>date</th><th>opp</th><th>min</th><th>pts</th><th>reb</th><th>ast</th><th>3pm</th></tr>';for(const g of d.recent){h+='<tr><td>'+g.date+'</td><td>'+(g.ha==='H'?'vs ':'@ ')+g.opp+'</td><td>'+g.min+'</td><td>'+g.pts+'</td><td>'+g.reb+'</td><td>'+g.ast+'</td><td>'+g.fg3m+'</td></tr>'}h+='</table></div>'}
 if(withProj){h+='<h3>roll20 projection</h3>'+projTable(d)}
 h+='</div>';return h}
+let HID=null,hseq=0;
+$('#hsearch').oninput=e=>{clearTimeout(deb);deb=setTimeout(()=>searchP(e.target.value.trim(),'hlist'),250)};
+$('#hlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#hlist').innerHTML='';$('#hsearch').value='';HID=r.dataset.id;$('#h-line').value='';loadHits()}};
+async function loadHits(){if(!HID)return;const seq=++hseq;const line=$('#h-line').value;
+ try{const d=await api('/api/hits/'+HID+'?stat='+$('#h-stat').value+(line===''?'':'&line='+line));if(seq!==hseq)return;
+  $('#h-line').value=d.line;const what=$('#h-stat').selectedOptions[0].text;
+  let h='<div class="card"><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div><div class="sub">over '+d.line+' '+what+'</div><table><tr><th>games</th><th>hit rate</th><th>over</th><th>under</th><th>push</th></tr>';
+  for(const w of d.windows)h+='<tr><td>'+w.label+'</td><td><b>'+(w.games?Math.round(100*w.over/w.games)+'%':'–')+'</b></td><td>'+w.over+' of '+w.games+'</td><td>'+w.under+'</td><td>'+w.push+'</td></tr>';
+  h+='</table><h3>last '+d.games.length+' games</h3><div class="scroll"><table><tr><th>date</th><th>opp</th><th>min</th><th>'+what+'</th></tr>';
+  for(const g of d.games)h+='<tr><td>'+g.date+'</td><td>'+(g.ha==='H'?'vs ':'@ ')+g.opp+'</td><td>'+g.min+'</td><td class="'+(g.value>d.line?'over':g.value<d.line?'under':'sub')+'"><b>'+g.value+'</b></td></tr>';
+  $('#hdetail').innerHTML=h+'</table></div><div class="note">Regular-season games the player appeared in. "Last" windows can reach into earlier seasons.</div></div>'}
+ catch(e){if(seq===hseq)$('#hdetail').innerHTML='<div class="card">'+e.message+'</div>'}}
+$('#h-stat').onchange=()=>{$('#h-line').value='';loadHits()};
+$('#h-line').onchange=()=>loadHits();
+const stepLine=by=>{$('#h-line').value=Math.max(0.5,(parseFloat($('#h-line').value)||0)+by);loadHits()};
+$('#h-down').onclick=()=>stepLine(-1);
+$('#h-up').onclick=()=>stepLine(1);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');
 $('#arch-grid').innerHTML=a.clusters.map(c=>{const cen=['pts36','reb36','ast36','usg','ts','ftr','ast_tov','pm36'].map(f=>'<span class="chip">'+f+' '+c.centroid[f]+'</span>').join('');const top=c.top.map(m=>'<span class="chip">'+m.name+'</span>').join('');return '<div class="card archcard" style="--ac:'+PAL[c.arch%12]+'"><div class="nm">'+(c.name||'cluster '+c.arch)+'</div><div class="sub">arch '+c.arch+' · '+c.size+' players'+(c.desc?' · '+c.desc:'')+'</div><div class="sub" style="margin:6px 0 4px">top members</div><div class="chips">'+top+'</div><div class="sub" style="margin:8px 0 4px">centroid</div><div class="chips">'+cen+'</div></div>'}).join('');
