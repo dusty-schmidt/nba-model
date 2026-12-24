@@ -36,7 +36,9 @@ def _notes(bet, book, res):
     if res["status"]:
         notes.append(f"ESPN lists them as {res['status']}")
     if res["joined"] is not None and res["joined"] <= NEW_TEAM:
-        notes.append(f"only {res['joined']} games since joining {res['team']}: their role may differ")
+        plural = "" if res["joined"] == 1 else "s"
+        notes.append(f"only {res['joined']} game{plural} since joining {res['team']}: "
+                     "their role may differ")
     mins = [g["mins"] for g in log]
     recent, before = mins[-3:], mins[-13:-3]
     if len(before) >= 5:
