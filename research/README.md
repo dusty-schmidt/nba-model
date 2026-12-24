@@ -230,6 +230,30 @@ last 20 games. Same lines and rule as the scores just above, Brier (2025-26 / 20
 - No better: a 25-game memory instead of five, counting only absences of the same archetype, and
   games since changing teams. A recent trade is shown as a warning instead.
 
+## Why rebound picks lean under, and the first real lines (2026-12-24)
+
+All 14 rebound value picks on the first Christmas lines were unders. The projections are not low: 2026-27
+walk-forward, knowing who is out, 7,830 games, projected 4.41 against 4.38 actual. Nor are the chances off: at
+the half point by the last-20 average, since 2025-10, under was said -> happened 57.5% -> 57.1% (15-25 minutes),
+56.7% -> 56.0% (25-30), 56.6% -> 56.0% (30+). A few big games lift the average above the typical game, so
+under an average wins about 56%. DraftKings' lines sat near the averages (5.95 against 5.83 projected) but
+its prices, without its cut, said 49.6% under where the model said 55.7%.
+
+Where the two disagree, the book was the better judge on the only night with results: December 23, 3 games,
+135 lines saved at 9:51 PM, model fitted without that night's games and without an injury list (none was
+stored in time):
+
+| stat | lines | under: book / model / happened | Brier book | Brier model | value picks won |
+|---|---|---|---|---|---|
+| reb | 36 | 52.5% / 54.7% / 55.6% | 0.2319 | 0.2325 | 5 of 9 |
+| pts | 37 | 50.3% / 54.0% / 51.4% | 0.2524 | 0.2825 | 8 of 17 |
+| ast | 31 | 52.5% / 54.4% / 51.6% | 0.2460 | 0.2678 | 4 of 12 |
+| fg3m | 31 | 50.7% / 53.1% / 48.4% | 0.2439 | 0.2455 | 7 of 12 |
+
+All 50 value picks: 24 won, 30.6 expected, -3.8 units. Any weight on the model beside the book's chance made the
+score worse. Three games is far too few to set a weight, and picks in one game move together. Being
+right on average is not an edge: a gap to the book is first a sign of something the model lacks.
+
 Rejected on evidence, do not rebuild:
 
 - **Quality tiers via efficiency.** Archetype explains 27% of TS% variance but

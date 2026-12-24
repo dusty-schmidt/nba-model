@@ -4,9 +4,10 @@ Projects each NBA player's next game and compares it with DraftKings' lines, to 
 props look mispriced. It runs by itself on mothership. This page is how to use it; how it is built
 is in `AGENTS.md`, and what was tested is in `research/README.md`.
 
-**Not proven yet.** The projections are tested against real results, but the "value" picks have
-never been tested against real sportsbook lines. Treat them as a list to look into, not bets to
-place. The app never places bets.
+**Not proven, and the first test went badly.** The projections hold up against real results, but on the
+first night of real DraftKings lines (3 games, December 23, 2026) the value picks won 24 of 50, where the
+model expected about 31, and DraftKings' own odds were more accurate. One night is too few to settle it.
+Treat the picks as a list to look into, not bets to place. The app never places bets.
 
 ## Open it
 
