@@ -3,7 +3,7 @@
 The findings behind the model, newest sections last, from the build on 2026-10-28. What the
 project is and how to run it: `AGENTS.md`.
 
-## Data source decision
+## Data source decision (2026-10-28; replaced 2026-12-23 by the sportsdataverse releases, see `AGENTS.md`)
 
 stats.nba.com and cdn.nba.com are **Akamai-blocked from this container's IP** (connection hangs
 past 60s / bare 403 — verified twice with full browser headers). ESPN's public API answers in

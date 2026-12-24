@@ -1,10 +1,13 @@
 # nba-model
 
-NBA player stat projections for props betting and fantasy
+NBA player stat projections for props betting and fantasy. How the owner uses it: `README.md`;
+keep it in step with the page (tabs, card wording, warnings, schedules, credits).
 
 ## What it does
 
-Pulls NBA box scores and tracking stats (NBA.com box scores from the sportsdataverse releases, checked against ESPN) into a SQLite store, groups players into archetypes, and projects each player's next game with over/under probabilities. A mobile dashboard shows players, leaders, archetypes and projections. For the owner's props bets and fantasy picks.
+Pulls NBA box scores (NBA.com's, from the sportsdataverse releases, checked against ESPN) into a
+SQLite store, groups players into archetypes, and projects each player's next game, counting who is
+out, with over/under probabilities. It saves DraftKings' lines and ranks them by value. A mobile dashboard shows it all.
 
 The research behind every modelling choice, and the ideas rejected on evidence (do not rebuild
 them), is in `research/README.md`. Read it before changing the model.
@@ -23,8 +26,8 @@ them), is in `research/README.md`. Read it before changing the model.
 
 ## The data
 
-The data is never in git: `nba.db` (the SQLite store: players, game logs, teams, advanced,
-tracking, archetypes), `archetypes_2025.json` (the chosen partition), `raw/` (the pull cache, so
+The data is never in git: `nba.db` (the SQLite store: players, game logs, teams, schedule,
+advanced, tracking, archetypes, injury lists, betting lines and picks), `archetypes_2025.json` (the chosen partition), `raw/` (the pull cache, so
 an interrupted pull resumes) and `chrome-profile/` (the browser profile that passes Akamai).
 
 There is one copy, the live service's: `~/lab/services/nba-model/data` on mothership, backed up
@@ -42,7 +45,7 @@ cloud session) `data/` starts empty.
 - **`app.ingest.nba_official`** scrapes NBA.com directly. NBA.com began refusing it on 2026-12-23;
   nothing runs it now.
 - **ESPN** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`) is a
-  by hand only: nothing on the dashboard reads the rows it writes.
+  by-hand pull only: nothing on the dashboard reads the rows it writes.
 - **NBA.com** blocks plain requests (Akamai), so the direct scrapers drive a real Chromium page:
   `uv run --group ingest python -m app.ingest.<nba_official|advanced_pull|pt_pull|backfill_names>`.
   Only some Chromium builds pass; `CHROME_PATH` names one (`/usr/bin/chromium` works on
@@ -68,14 +71,17 @@ or removing a feature touches one place.
   (`/api/bets?stat=&night=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off;
   `prop_picks` holds what the model said about each first line.
-- `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails, fetched when a card needs it (at most every 10 minutes) and by the
-  daily pull. Every copy is kept in `injury_lists`. `app/projections/absences.py` turns it into figures.
+- `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
+  fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
+  in `injury_lists`. With neither, projections ignore absences rather than guess.
+- `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).
+  `absences.py` works out which regulars are missing, `opponent.py` the opponent's effect.
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
-- `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's daily timer or by hand, not by the service.
+- `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
 - `app/static/index.html`: the mobile dashboard, one file, no build step.
 - `research/`: the walk-forward experiments behind the model, each runnable
   (`uv run python -m research.<name>`); `research/README.md` has their results.

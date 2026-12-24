@@ -1,0 +1,125 @@
+# NBA prop model
+
+Projects each NBA player's next game and compares it with DraftKings' lines, to show which player
+props look mispriced. It runs by itself on mothership. This page is how to use it; how it is built
+is in `AGENTS.md`, and what was tested is in `research/README.md`.
+
+**Not proven yet.** The projections are tested against real results, but the "value" picks have
+never been tested against real sportsbook lines. Treat them as a list to look into, not bets to
+place. The app never places bets.
+
+## Open it
+
+| Where you are | Address |
+|---|---|
+| Phone or laptop on Tailscale | http://mothership:8100 |
+| House wifi without Tailscale | http://192.168.68.55:8100 |
+
+Nothing to start: it is always on, and comes back by itself after a reboot.
+
+## Find bets for a night
+
+1. Open **Best bets**.
+2. Pick the **night** (the first box) and the **stat** (the second box).
+3. Read the line under the button: when the lines are from, and how many credits are left.
+   - **Rebounds and assists** are saved by themselves when DraftKings posts them, up to two days ahead.
+   - **Points and threes**, or fresher prices: tap **get latest lines**. It costs 1 credit per game.
+4. Look at the cards under **value**. For each one you like:
+   - Read the yellow ⚠ warnings first.
+   - Search the player's news. A big gap often means the book knows something the model doesn't.
+   - Check that DraftKings still shows the same line and price.
+
+### Reading a card
+
+> **under 9.5 rebounds at -110** · value **+5.0**
+> model 57% · needs 52% · projects 8.4
+> under in 6 of last 10, 11 of last 20
+> first seen at 10.5 (-115), Dec 24 12:03 AM
+
+| On the card | Meaning |
+|---|---|
+| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it |
+| model 57% | How often the model thinks this bet wins |
+| needs 52% | How often it must win to break even at that price |
+| projects 8.4 | The model's average for that game |
+| under in 6 of last 10 | How often it would have won lately, at this line |
+| first seen at 10.5 | The first line the app saved. Here the line has since dropped toward the under |
+
+| Warning | What to do |
+|---|---|
+| far from the book | Look for news first; the model is probably missing something |
+| listed as Day-To-Day or Questionable | He is counted as playing. Wait for the final word |
+| only N games since joining a team | His averages come from his old role. Trust the number less |
+| minutes changed lately | His role may have changed |
+| their (date) game is not counted yet | He plays, or has played, before this game and the result isn't in. Look again after 11 AM the next day |
+
+**Not rated**, at the bottom, lists players it won't guess about, and why.
+
+Once games start, a note at the bottom counts how often lines moved toward the model's value picks by
+tip-off. Clearly more toward than away would be a sign the picks are real. It takes a few hundred
+picks to tell.
+
+## Check one player or prop
+
+- **Project**: search a player for his next game: the projection, the chance of going over nearby
+  lines, who is out, and how much that moved the number.
+- **Hits**: search a player, pick a stat and type a line (such as 10.5) to see how often he beat it.
+  Below that, **Matchup** shows what the opponent allows to players of his type. It is
+  background: in testing it barely helped predictions, and the projection already includes it for
+  points and rebounds.
+- **Players**: league leaders and player cards.
+- **Archetypes**: the player types. Looking is safe, but **auto-optimize**, **apply this k** and
+  **re-cluster** change the live model.
+- **Model**: how much data is in, and what is planned.
+
+## What happens by itself
+
+| When | What |
+|---|---|
+| Every 10 minutes | Looks for new rebound and assist lines; saves them when they go up, and again just before tip-off |
+| 11 AM and 5 PM Eastern | Adds the finished games, checked against ESPN |
+| When you open a card | Gets the injury list if the last is over 10 minutes old: ESPN, or the NBA's own report if ESPN fails |
+| Every 5 minutes | Puts new code live if its tests pass |
+
+## Credits
+
+The free odds plan gives 500 credits a month. One credit is one game's lines for one stat, and asking
+for lines that aren't up yet is free. The automatic saves use up to 4 per game (two stats, twice), or
+about 28 on a 7-game night, so they can't cover every night of a month. They stop at 100 so there are
+some left for you.
+
+## What it doesn't know
+
+Minutes limits, late scratches, changed roles, and new teammates arriving. Combined props (points +
+rebounds + assists), steals and blocks are not projected.
+
+## If something looks wrong
+
+Run these on mothership.
+
+| What you see | What to do |
+|---|---|
+| The page won't open | `docker ps --filter name=nba-model-live` should say `healthy`. If not: `docker restart nba-model-live`, and give it a minute |
+| Last night's games are missing | They arrive after 11 AM. To get them now: `~/lab/services/nba-model/pull` |
+| No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
+| "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |
+| "credits are used up" | Wait for the monthly reset |
+| "did not accept the key" | Save it again: `lab secrets add odds-api.env ODDS_API_KEY`. It is picked up within 5 minutes |
+
+What the automatic jobs last did:
+
+```bash
+systemctl --user list-timers 'nba-model*'
+```
+
+```bash
+journalctl --user -u nba-model-watch -u nba-model-pull -u nba-model-deploy -n 40
+```
+
+To stop the automatic line saving, and its credits (`enable` instead of `disable` turns it back on):
+
+```bash
+systemctl --user disable --now nba-model-watch.timer
+```
+
+More on the service (rolling back, the data, installing it again): `~/lab/services/nba-model/README.md`.
