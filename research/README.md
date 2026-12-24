@@ -22,6 +22,7 @@ and print their numbers; run any of them with `uv run python -m research.<name>`
   (it ships as `app/projections/service.py`).
 - `archetype_value.py` — does archetype membership predict next-season impact? (+0.004 R2: barely.)
 - `pace.py` — does the expected pace of a game help? No reliable gain on any stat.
+- `implied.py` — do game spreads and totals help? Assists perhaps; nothing worth shipping yet.
 - `fantasy.py` — fantasy points per minute and game-to-game volatility, by player.
 - `validate.py` — ESPN vs official cross-check (68 shared games, 0 mismatches).
 
@@ -278,6 +279,39 @@ reliable gain; why was not worked out, nor for rebounds.
 In the slowest tenth of games scaling did lower the absolute error a little on every stat (pts by 0.007), but in the
 fastest tenth it raised it by more (pts 0.016). The projections run high at both ends (pts by 0.34 and 0.44,
 against 0.12 / 0.25 over each whole season), so any cut helps and any raise hurts: that is a lean, not pace.
+
+## Game lines: implied totals and the spread (2026-12-24)
+
+`implied.py`, on the games and lines of `projections.py`. Spreads and totals came free from ESPN's odds record for
+each game (sports.core.api.espn.com, `events/<id>/competitions/<id>/odds`), with opening and closing numbers for 2,909
+of 2,912 games: ESPN BET until November 24, 2025, DraftKings since. Leave out its "Live Odds" entries: they are from
+during the game. Closing spreads miss the margin by 10.5 to 10.9 points, opening ones by 10.9 to 11.1. A team's
+implied total misses its score by 9.0 (closing), its season average by 10.1 / 9.6 (overtime left out; 2025-26 / 2026-27).
+
+The best use of 6 tried is the owner's own: implied total against the team's last 10 games per 48 minutes. Gain in
+Brier (2025-26 / 2026-27; * the 95% interval excludes zero):
+
+| stat | last 10, opening line | last 10, closing line | no line: season against last 10 |
+|---|---|---|---|
+| pts | +0.00009* / +0.00010* | +0.00008* / +0.00008 | +0.00003* / +0.00006* |
+| reb | +0.00003 / +0.00004 | +0.00006 / 0 | 0 / 0 |
+| ast | +0.00055* / +0.00018 | +0.00053* / +0.00025 | +0.00007* / +0.00006 |
+| fg3m | +0.00011* / +0.00004 | +0.00005 / +0.00003 | 0 / 0 |
+
+- **Points with opening lines is the only one of 44 that passes the rule**, but it is worth 0.04%, and half to two
+  thirds of it needs no line: a hot or cold ten games evens out. Not shipped.
+- **Assists is the one to test again.** Over both seasons it gains 0.2% (+0.00045 [+0.00026, +0.00063]), but this season
+  alone does not exclude zero. It takes the two together: the line alone (against the league) gains +0.00009 [-0.00005,
+  +0.00023], the last 10 alone +0.00007. Assists ship without an opponent effect, so this is not a gain beyond one.
+  Retest that one version, opening line against last 10, on games from 2026-12-25 on only.
+- Against the season average instead: assists +0.00045* / +0.00005 (opening), +0.00040* / +0.00014 (closing); rebounds
+  +0.00009* / -0.00008 (closing). Given to the boosters: nothing passes.
+- No use: the implied total against the player's own last 20 games, the size of the spread (minutes in blowouts),
+  and the implied total in place of the opponent effect, which was clearly worse in 2025-26 for points and in
+  both seasons for rebounds.
+- Opening and closing lines did about equally well here, but the projections tested already know who really sat out, so
+  any late news in a closing line was no use to them. The live card has only an injury list: its gain may differ.
+- The lines scored are set by the player's average, not real prop prices, which may already hold the game total.
 
 Rejected on evidence, do not rebuild:
 
