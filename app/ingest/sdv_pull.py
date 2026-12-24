@@ -233,7 +233,7 @@ def keep_injury_list(con):
     """A copy near tip-off every day, to check later against who really sat out."""
     try:
         injuries.fetch(con)
-    except (OSError, ValueError, KeyError) as error:
+    except OSError as error:
         print(f"no injury list kept: {error}", flush=True)
 
 

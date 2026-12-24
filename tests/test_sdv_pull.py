@@ -165,5 +165,5 @@ def test_the_injury_list_is_kept_and_its_absence_does_not_stop_the_pull(con, mon
     monkeypatch.setattr(sdv.injuries, "_get", lambda: {"injuries": [{"displayName": "Denver", "injuries": [
         {"athlete": {"displayName": "Nikola Jokić"}, "status": "Out"}]}]})
     sdv.keep_injury_list(con)
-    assert con.execute("select team, player, status from injury_lists").fetchall() == \
+    assert con.execute("select team, player, status from injury_lists where player != ''").fetchall() == \
         [("DEN", "Nikola Jokić", "Out")]

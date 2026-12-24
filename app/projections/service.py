@@ -246,9 +246,10 @@ def project_many(con, pids, stats=STATS):
         out[pid] = {"pid": pid, "name": names.get(pid, str(pid)), "arch": history[-1]["arch"],
                     "games": len(history), "log": history, "team": team,
                     "next": matchups.next_game(con, team) if team else None, "stats": {},
-                    "injuries_as_of": listed and listed["as_of"], "status": status.get(pid),
+                    "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
                     "joined": missing.games_with_team(pid) if missing else None, "out": []}
-        if listed and missing and out[pid]["next"]:
+        if listed and missing and out[pid]["next"] and team in listed["teams"]:
+            out[pid].update(injuries_as_of=listed["as_of"], injuries_from=listed["source"])
             out[pid]["out"] = [
                 {"pid": p, "name": names.get(p, str(p)), "mins": round(mins)}
                 for p, mins in missing.regulars_out(
@@ -278,7 +279,7 @@ def project_many(con, pids, stats=STATS):
                               for pid, r in out.items()], 2, axis=0)
             informed = expect(c, stat, rows, gone).reshape(-1, 2).mean(1)
         for (pid, r), plain, mean in zip(out.items(), means, informed):
-            if not r["next"]:
+            if not r["injuries_as_of"]:  # nothing known about this team's next game
                 mean = plain
             shift = shifts.get(pid, 0.0)
             proj = max(float(mean) + shift, LEAST)
@@ -312,7 +313,7 @@ def next_game(pid):
         return None
     out = {"pid": pid, "name": res["name"],
            "arch": res["arch"], "games": res["games"], "next": res["next"],
-           **{k: res[k] for k in ("injuries_as_of", "status", "joined", "out")}, "stats": {}}
+           **{k: res[k] for k in ("injuries_as_of", "injuries_from", "status", "joined", "out")}, "stats": {}}
     for stat, d in res["stats"].items():
         mu, sd = d["proj"], d["sd"]
         center = round(mu * 2) / 2.0

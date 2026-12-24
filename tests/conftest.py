@@ -11,11 +11,12 @@ from app.main import app
 
 @pytest.fixture(autouse=True)
 def no_injury_list(monkeypatch):
-    """ESPN never answers in tests; one that needs a list gives its own."""
+    """No source answers in tests; one that needs a list gives its own."""
     def unreachable():
         raise OSError("no network in tests")
 
     monkeypatch.setattr(injuries, "_get", unreachable)
+    monkeypatch.setattr(injuries.official, "newest", lambda now: unreachable())
     injuries._failed.clear()
 
 

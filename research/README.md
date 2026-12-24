@@ -222,6 +222,11 @@ last 20 games. Same lines and rule as the scores just above, Brier (2025-26 / 20
   card uses it only with a fresh ESPN list and otherwise falls back.
 - The table is the best case. ESPN's list misses late scratches and rest days, and there is no
   history of it, so its accuracy is unmeasured. Every list is kept in `injury_lists` from 2026-12-23 on to check it.
+- The backup, the NBA's official report, was checked on 27 nights (2026-11-26 to 12-22, 6 PM Eastern) against
+  box scores, regulars only: Out 325 of 325 sat, Doubtful 9 of 9, Questionable 45 of 108, Probable 1 of 16,
+  Available 5 of 96. It missed 196 absences of 581 (not listed at all: mostly not picked to play). Past reports
+  stay online (at least to December 2024; names end `_06PM` before some point in 2025-26, `_06_00PM` after), so
+  the live rule can be backtested honestly, which has not been done.
 - No better: a 25-game memory instead of five, counting only absences of the same archetype, and
   games since changing teams. A recent trade is shown as a warning instead.
 

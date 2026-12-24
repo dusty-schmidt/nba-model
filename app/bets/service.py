@@ -34,7 +34,7 @@ def _chances(res, stat, line):
 def _notes(bet, book, res):
     notes, log, today = [], res["log"], res["next"]["date"]
     if res["status"]:
-        notes.append(f"ESPN lists them as {res['status']}")
+        notes.append(f"listed as {res['status']}")
     if res["joined"] is not None and res["joined"] <= NEW_TEAM:
         plural = "" if res["joined"] == 1 else "s"
         notes.append(f"only {res['joined']} game{plural} since joining {res['team']}: "
@@ -81,7 +81,7 @@ def best(stat):
     last = feed.last_fetch(con, stat)
     out = {"stat": stat, "has_key": bool(settings.odds_api_key), "as_of": last and last[0],
            "games": last[1] if last else 0, "credits_left": last and last[2],
-           "injuries_as_of": None, "bets": [], "unrated": []}
+           "injuries_as_of": None, "injuries_from": None, "bets": [], "unrated": []}
     lines = feed.current(con, stat)
     if not lines:
         return out
@@ -89,7 +89,9 @@ def best(stat):
     people = names.players(con)
     wanted = {pid for row in lines for pid in people.get(names.plain(row[3]), ())}
     rated = projections.project_many(con, sorted(wanted), (stat,))
-    out["injuries_as_of"] = next((r["injuries_as_of"] for r in rated.values()), None)
+    told = [r for r in rated.values() if r["injuries_as_of"]]
+    if told:
+        out["injuries_as_of"], out["injuries_from"] = told[0]["injuries_as_of"], told[0]["injuries_from"]
     for tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}
         ids = people.get(names.plain(name), [])
@@ -101,7 +103,7 @@ def best(stat):
         if bet:
             out["bets"].append(bet)
         else:
-            why = "ESPN lists them as " + res["status"] if sits else \
+            why = "listed as " + res["status"] if sits else \
                 "not in the store" if not ids else \
                 "too few games" if not any(p in rated for p in ids) else \
                 "the store has them on another team or schedule"

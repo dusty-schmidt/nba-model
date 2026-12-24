@@ -1,4 +1,5 @@
 """Who is out: reading ESPN's list, and what a missing regular does to a projection."""
+import urllib.error
 from datetime import datetime, timedelta, timezone
 
 import numpy as np
@@ -117,3 +118,55 @@ def test_features_line_up_with_games(team):
     games = service._load(team)[MATE]
     assert len(found.rows(MATE, "reb", service.MIN_PRIOR)) == len(service.features(games, "reb"))
     assert np.isfinite(found.rows(MATE, "reb", service.MIN_PRIOR)).all()
+
+
+REPORT = ("Injury Report: 01/20/26 05:00 PM Page 1 of 2 Game Date Game Time Matchup Team Player Name Current "
+          "Status Reason 01/20/2026 07:00 (ET) NYK@BOS New York Knicks NOT YET SUBMITTED Boston Celtics "
+          "Star Jr., Big Out Injury/Illness - Left Knee; Soreness Injury Report: 01/20/26 05:00 PM Page 2 of 2 "
+          "Mate, Good Questionable Rest Unknown, Some Out G League - Two-Way "
+          "01/21/2026 08:00 (ET) BOS@NYK Boston Celtics Bench, Deep Out Coach's Decision")
+
+
+def test_the_official_report_is_read(team):
+    found, filed = injuries.official.read(REPORT, team)
+    assert found == [("BOS", "Big Star Jr.", "Out"), ("BOS", "Good Mate", "Questionable")]
+    assert filed == {"BOS"}  # New York has not filed; Boston's second game does not count
+
+
+def test_the_nba_report_steps_in_when_espn_fails(cards, monkeypatch):
+    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
+    card = service.next_game(MATE)
+    assert card["injuries_from"] == "NBA.com" and card["status"] == "Questionable"
+    assert card["stats"]["pts"]["out_shift"] == 5.6
+
+
+@pytest.mark.parametrize("answer", [{}, {"injuries": []}, {"injuries": [{"changed": 1}]}, None])
+def test_an_espn_answer_that_makes_no_sense_counts_as_failing(team, monkeypatch, answer):
+    monkeypatch.setattr(injuries, "_get", lambda: answer)
+    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
+    assert injuries.current(team)["source"] == "NBA.com"
+
+
+def test_a_team_that_has_not_filed_is_unknown_not_healthy(cards, monkeypatch):
+    late = REPORT.replace("New York Knicks NOT YET SUBMITTED Boston Celtics", "Boston Celtics NOT YET SUBMITTED New York Knicks")
+    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, late))
+    card = service.next_game(MATE)
+    assert card["injuries_as_of"] is None and card["stats"]["pts"]["proj"] == 15.0
+
+
+def test_the_newest_report_is_looked_for_back_in_time(monkeypatch):
+    official = injuries.official
+    asked = []
+
+    def get(url):
+        asked.append(url.rsplit("_", 3)[-3:])
+        if len(asked) < 2:
+            raise urllib.error.HTTPError(url, 403, "", {}, None)
+        return b"pdf"
+
+    monkeypatch.undo()
+    monkeypatch.setattr(official, "_get", get)
+    monkeypatch.setattr(official, "text_of", lambda pdf: "text")
+    at, text = official.newest(datetime(2026, 1, 20, 22, 7, tzinfo=timezone.utc))
+    assert asked == [["2026-01-20", "05", "00PM.pdf"], ["2026-01-20", "04", "45PM.pdf"]]
+    assert (at.hour, at.minute, text) == (16, 45, "text")

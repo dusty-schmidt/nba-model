@@ -55,10 +55,10 @@ CREATE TABLE IF NOT EXISTS schedule (
 );
 CREATE TABLE IF NOT EXISTS injury_lists (
     fetched_at TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT 'ESPN',
     team TEXT NOT NULL,
     player TEXT NOT NULL,
-    status TEXT NOT NULL,
-    comment TEXT
+    status TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_injury_lists ON injury_lists(fetched_at);
 CREATE TABLE IF NOT EXISTS prop_fetches (
@@ -109,6 +109,9 @@ def connect():
         con.commit()
     else:
         con.executescript(SCHEMA)
+    if "source" not in [r[1] for r in con.execute("PRAGMA table_info(injury_lists)")]:
+        con.execute("ALTER TABLE injury_lists ADD COLUMN source TEXT NOT NULL DEFAULT 'ESPN'")
+        con.commit()
     return con
 
 
