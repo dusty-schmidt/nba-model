@@ -5,7 +5,18 @@ from fastapi.testclient import TestClient
 from app import store
 from app.archetypes import service as archetypes
 from app.config import settings
+from app.injuries import service as injuries
 from app.main import app
+
+
+@pytest.fixture(autouse=True)
+def no_injury_list(monkeypatch):
+    """ESPN never answers in tests; one that needs a list gives its own."""
+    def unreachable():
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr(injuries, "_get", unreachable)
+    injuries._failed.clear()
 
 
 @pytest.fixture

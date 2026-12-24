@@ -206,6 +206,25 @@ when the model changes. Its scores, to beat next time (2025-26 / 2026-27): pts 0
 reb 0.22169 / 0.21604, ast 0.21292 / 0.20681, fg3m 0.18107 / 0.17774. The two tables above and this
 list use different lines, so compare only within each.
 
+Who is out (2026-12-23). `app/projections/absences.py` adds three figures to a player's row: his
+team's missing regular minutes, and those and their production against what he is used to over his
+last 20 games. Same lines and rule as the scores just above, Brier (2025-26 / 2026-27):
+
+| stat | without | knowing who really sat out |
+|---|---|---|
+| pts | 0.21928 / 0.21315 | 0.21711 / 0.21133 |
+| reb | 0.22169 / 0.21604 | 0.22112 / 0.21449 |
+| ast | 0.21292 / 0.20681 | 0.21201 / 0.20543 |
+| fg3m | 0.18107 / 0.17774 | not reliable (0.18069 / 0.17774): left out |
+
+- **A wrong idea of who is out is worse than none.** The same model told "whoever missed the last game
+  is out" scored worse than no absences at all on every stat in both seasons (pts 0.22065 / 0.21458). So the
+  card uses it only with a fresh ESPN list and otherwise falls back.
+- The table is the best case. ESPN's list misses late scratches and rest days, and there is no
+  history of it, so its accuracy is unmeasured. Every list is kept in `injury_lists` from 2026-12-23 on to check it.
+- No better: a 25-game memory instead of five, counting only absences of the same archetype, and
+  games since changing teams. A recent trade is shown as a warning instead.
+
 Rejected on evidence, do not rebuild:
 
 - **Quality tiers via efficiency.** Archetype explains 27% of TS% variance but

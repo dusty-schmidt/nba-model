@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS schedule (
     home TEXT NOT NULL,
     away TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS injury_lists (
+    fetched_at TEXT NOT NULL,
+    team TEXT NOT NULL,
+    player TEXT NOT NULL,
+    status TEXT NOT NULL,
+    comment TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_injury_lists ON injury_lists(fetched_at);
 CREATE TABLE IF NOT EXISTS prop_fetches (
     fetched_at TEXT NOT NULL,
     stat TEXT NOT NULL,

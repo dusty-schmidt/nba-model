@@ -157,3 +157,13 @@ def test_the_schedule_is_replaced_on_every_pull(con, sources):
     pull(con)
     assert con.execute("select game_id, game_date, home, away from schedule").fetchall() \
         == [(22600900, "2026-12-27", "DEN", "DAL")]
+
+
+def test_the_injury_list_is_kept_and_its_absence_does_not_stop_the_pull(con, monkeypatch, capsys):
+    sdv.keep_injury_list(con)  # conftest: ESPN's list cannot be reached
+    assert "no injury list kept" in capsys.readouterr().out
+    monkeypatch.setattr(sdv.injuries, "_get", lambda: {"injuries": [{"displayName": "Denver", "injuries": [
+        {"athlete": {"displayName": "Nikola Jokić"}, "status": "Out"}]}]})
+    sdv.keep_injury_list(con)
+    assert con.execute("select team, player, status from injury_lists").fetchall() == \
+        [("DEN", "Nikola Jokić", "Out")]

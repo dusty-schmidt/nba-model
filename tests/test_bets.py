@@ -20,7 +20,7 @@ TIP = "2026-01-21T03:00:00Z"
 def quiet(monkeypatch):
     """No real clock, network or fitted models: projections are the last-20 average."""
     monkeypatch.setattr(projections, "_cache", {
-        "ready": True, "models": {}, "spread": {}})
+        "ready": True, "models": {}, "with_out": {}, "missing": None, "spread": {}})
     monkeypatch.setattr(projections.opponent, "upcoming", lambda *a: {})
     monkeypatch.setattr(feed, "now", lambda: NOW)
     monkeypatch.setattr(matchups, "today", lambda: "2026-01-20")

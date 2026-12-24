@@ -5,6 +5,8 @@ Tested walk-forward by research/projections.py, which calls this same code:
   mean    the last-20 average plus what gradient boosting expects on top of it, from the
           player's earlier games only: form, usage, minutes and rest (FEATURES)
   next    venue from the schedule; opponent x archetype effect on pts and reb
+  out     for pts, reb and ast, a second model that also sees which regulars are missing; used
+          only with a fresh injury list, because a wrong idea of who is out is worse than none
   spread  how far past projections of the same size missed, whoever they were for
   chance  a negative binomial with that mean and spread: whole numbers, never below zero
 
@@ -24,7 +26,8 @@ from sklearn.model_selection import GroupKFold
 
 from app import store
 from app.matchups import service as matchups
-from app.projections import opponent
+from app.injuries import service as injuries
+from app.projections import absences, opponent
 
 WINDOW = 20
 LONG = 60
@@ -150,9 +153,10 @@ def spread(curve, mean):
     return math.sqrt(max(math.exp(np.polyval(line, math.log(inside))) * mean / inside, least))
 
 
-def fit(per):
-    """Boosters and spreads from {player: games, oldest first}."""
-    out = {"models": {}, "spread": {}}
+def fit(per, missing=None):
+    """Boosters and spreads from {player: games, oldest first}. With `missing` (Absences), also
+    the models that see who was out."""
+    out = {"models": {}, "with_out": {}, "spread": {}, "missing": missing}
     for stat in STATS:
         parts = [(pid, features(games, stat), [g[stat] for g in games[MIN_PRIOR:]])
                  for pid, games in per.items() if len(games) > MIN_PRIOR]
@@ -163,6 +167,10 @@ def fit(per):
         who = np.repeat([pid for pid, _, _ in parts], [len(y) for _, _, y in parts])
         extra = actual - X[:, 0]
         out["models"][stat] = _booster().fit(X, extra)
+        if missing and stat in absences.STATS:
+            gone = np.concatenate([missing.rows(pid, stat, MIN_PRIOR)[:len(y)]
+                                   for pid, _, y in parts])
+            out["with_out"][stat] = _booster().fit(np.hstack([X, gone]), extra)
         # Misses on games a model was fitted to look too small, so measure them on players
         # each model has not seen.
         projected = np.empty(len(actual))
@@ -177,13 +185,15 @@ def train(con):
     with _lock:
         if not _cache.get("ready"):
             _cache.clear()
-            _cache.update(fit(_load(con)))
+            _cache.update(fit(_load(con), absences.Absences(con)))
             _cache["ready"] = True
         return _cache
 
 
-def expect(c, stat, X):
-    """The projection for each row of features."""
+def expect(c, stat, X, gone=None):
+    """The projection for each row of features; with `gone` (Absences rows), knowing who is out."""
+    if gone is not None and stat in c["with_out"]:
+        return X[:, 0] + c["with_out"][stat].predict(np.hstack([X, gone]))
     model = c["models"].get(stat)
     return X[:, 0] + (model.predict(X) if model else 0.0)
 
@@ -224,6 +234,9 @@ def project_many(con, pids, stats=STATS):
     c = train(con)
     per = _load(con)
     names = dict(con.execute("select espn_id, name from players"))
+    listed = injuries.current(con)
+    status = listed["status"] if listed else {}
+    missing = c["missing"]
     out = {}
     for pid in pids:
         history = per.get(pid) or []
@@ -232,7 +245,14 @@ def project_many(con, pids, stats=STATS):
         team, _ = matchups.current_team(con, pid)
         out[pid] = {"pid": pid, "name": names.get(pid, str(pid)), "arch": history[-1]["arch"],
                     "games": len(history), "log": history, "team": team,
-                    "next": matchups.next_game(con, team) if team else None, "stats": {}}
+                    "next": matchups.next_game(con, team) if team else None, "stats": {},
+                    "injuries_as_of": listed and listed["as_of"], "status": status.get(pid),
+                    "joined": missing.games_with_team(pid) if missing else None, "out": []}
+        if listed and missing and out[pid]["next"]:
+            out[pid]["out"] = [
+                {"pid": p, "name": names.get(p, str(p)), "mins": round(mins)}
+                for p, mins in missing.regulars_out(
+                    team, {p for p, word in status.items() if injuries.is_out(word)}) if p != pid]
     if not out:
         return out
     for stat in stats:
@@ -250,12 +270,20 @@ def project_many(con, pids, stats=STATS):
             for home in ([r["next"]["ha"] == "H"] * 2 if r["next"] else (False, True)):
                 rows.append(features(r["log"], stat, {
                     "date": day, "season": last["season"], "home": home})[-1])
-        means = expect(c, stat, np.array(rows)).reshape(-1, 2).mean(1)
-        for (pid, r), mean in zip(out.items(), means):
+        rows = np.array(rows)
+        means = expect(c, stat, rows).reshape(-1, 2).mean(1)
+        informed = means
+        if listed and stat in c["with_out"]:
+            gone = np.repeat([missing.upcoming(pid, stat, [o["pid"] for o in r["out"]])
+                              for pid, r in out.items()], 2, axis=0)
+            informed = expect(c, stat, rows, gone).reshape(-1, 2).mean(1)
+        for (pid, r), plain, mean in zip(out.items(), means, informed):
+            if not r["next"]:
+                mean = plain
             shift = shifts.get(pid, 0.0)
             proj = max(float(mean) + shift, LEAST)
             r["stats"][stat] = {"proj": proj, "sd": spread(c["spread"].get(stat), proj),
-                                "shift": shift}
+                                "shift": shift, "out_shift": float(mean - plain)}
     return out
 
 
@@ -283,13 +311,15 @@ def next_game(pid):
     if res is None:
         return None
     out = {"pid": pid, "name": res["name"],
-           "arch": res["arch"], "games": res["games"], "next": res["next"], "stats": {}}
+           "arch": res["arch"], "games": res["games"], "next": res["next"],
+           **{k: res[k] for k in ("injuries_as_of", "status", "joined", "out")}, "stats": {}}
     for stat, d in res["stats"].items():
         mu, sd = d["proj"], d["sd"]
         center = round(mu * 2) / 2.0
         lines = [round(center + off * 0.5, 1) for off in (-2, -1, 0, 1, 2)]
         out["stats"][stat] = {
             "proj": _rnd(mu, 2), "sd": _rnd(sd, 2), "opp_shift": _rnd(d["shift"], 2),
+            "out_shift": _rnd(d["out_shift"], 2),
             "lines": [{"line": ln, "p": _rnd(chance_over(res, stat, ln), 3)}
                       for ln in lines],
         }

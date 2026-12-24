@@ -24,6 +24,7 @@ import requests
 
 from app import store
 from app.ingest import espn_client
+from app.injuries import service as injuries
 
 RELEASES = "https://github.com/sportsdataverse/sportsdataverse-data/releases/download"
 FILES = {"player_boxscores": ("nba_stats_player_boxscores", "player_boxscores_{}.parquet"),
@@ -228,6 +229,14 @@ def daily(con, today):
     return 0
 
 
+def keep_injury_list(con):
+    """A copy near tip-off every day, to check later against who really sat out."""
+    try:
+        injuries.fetch(con)
+    except (OSError, ValueError, KeyError) as error:
+        print(f"no injury list kept: {error}", flush=True)
+
+
 def backfill(con, seasons):
     for season in seasons:
         print(f"season {season}:", flush=True)
@@ -242,6 +251,7 @@ def main():
         return backfill(con, [season - 2, season - 1])
     if sys.argv[1:]:
         sys.exit(__doc__.split("Usage: ")[1].strip())
+    keep_injury_list(con)
     return daily(con, date.today())
 
 

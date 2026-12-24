@@ -4,42 +4,23 @@ the chance its price needs to break even.
 A player is rated only when their next game in the store is the game the line is for. Others are
 listed as unrated, never guessed.
 """
-import collections
-import re
-import unicodedata
 from datetime import date
 
-from app import store
+from app import names, store
 from app.bets import feed
 from app.config import settings
+from app.injuries import service as injuries
 from app.projections import service as projections
 
 STATS = tuple(feed.MARKETS)
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
-SUFFIX = re.compile(r" (jr|sr|ii|iii|iv|v)$")
+NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
 
 
 def break_even(price):
     """How often a bet at this American price must win to break even."""
     return -price / (100 - price) if price < 0 else 100 / (100 + price)
-
-
-def _plain(name):
-    """A name without accents, punctuation, case or Jr./III, which the two sources write differently."""
-    letters = (c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
-    text = re.sub(r"[^a-z ]", "", "".join(letters).lower().replace("-", " "))
-    return SUFFIX.sub("", " ".join(text.split()))
-
-
-def _candidates(con):
-    """{plain name: [player ids]} for everyone who has played."""
-    out = collections.defaultdict(list)
-    for pid, name in con.execute(
-            "select espn_id, name from players where espn_id in "
-            "(select espn_id from game_logs where source='official' and minutes > 0)"):
-        out[_plain(name)].append(pid)
-    return out
 
 
 def _chances(res, stat, line):
@@ -50,8 +31,12 @@ def _chances(res, stat, line):
     return {"over": over / total, "under": under / total} if total else None
 
 
-def _notes(bet, book, log, today):
-    notes = []
+def _notes(bet, book, res):
+    notes, log, today = [], res["log"], res["next"]["date"]
+    if res["status"]:
+        notes.append(f"ESPN lists them as {res['status']}")
+    if res["joined"] is not None and res["joined"] <= NEW_TEAM:
+        notes.append(f"only {res['joined']} games since joining {res['team']}: their role may differ")
     mins = [g["mins"] for g in log]
     recent, before = mins[-3:], mins[-13:-3]
     if len(before) >= 5:
@@ -81,8 +66,8 @@ def _rate(stat, res, tip, line, over, under):
            "opp": res["next"]["opp"], "ha": res["next"]["ha"], "tip": tip, "line": line,
            "side": side, "price": prices[side], "chance": chances[side], "need": need,
            "proj": round(res["stats"][stat]["proj"], 1),
-           "last10": sum(won[-10:]), "last20": sum(won), "games": len(won)}
-    bet["notes"] = _notes(bet, book, res["log"], res["next"]["date"])
+           "out": [o["name"] for o in res["out"]], "last10": sum(won[-10:]), "last20": sum(won), "games": len(won)}
+    bet["notes"] = _notes(bet, book, res)
     bet["gap"] = round(bet["chance"] - need, 3)
     bet["chance"], bet["need"] = round(bet["chance"], 3), round(need, 3)
     return bet
@@ -94,26 +79,28 @@ def best(stat):
     last = feed.last_fetch(con, stat)
     out = {"stat": stat, "has_key": bool(settings.odds_api_key), "as_of": last and last[0],
            "games": last[1] if last else 0, "credits_left": last and last[2],
-           "bets": [], "unrated": []}
+           "injuries_as_of": None, "bets": [], "unrated": []}
     lines = feed.current(con, stat)
     if not lines:
         return out
-    # By nickname: the sources differ on "LA" and "Los Angeles", never on "Clippers".
-    abbrev = {name.split()[-1]: short for short, name in con.execute("select abbrev, name from teams")}
-    people = _candidates(con)
-    wanted = {pid for row in lines for pid in people.get(_plain(row[3]), ())}
+    abbrev = names.teams(con)
+    people = names.players(con)
+    wanted = {pid for row in lines for pid in people.get(names.plain(row[3]), ())}
     rated = projections.project_many(con, sorted(wanted), (stat,))
+    out["injuries_as_of"] = next((r["injuries_as_of"] for r in rated.values()), None)
     for tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}
-        ids = people.get(_plain(name), [])
+        ids = people.get(names.plain(name), [])
         res = next((rated[p] for p in ids if p in rated and rated[p]["next"]
                     and {rated[p]["team"], rated[p]["next"]["opp"]} == teams
                     and rated[p]["next"]["date"] == feed.game_date(tip)), None)
-        bet = res and _rate(stat, res, tip, line, over, under)
+        sits = res and injuries.is_out(res["status"])
+        bet = res and not sits and _rate(stat, res, tip, line, over, under)
         if bet:
             out["bets"].append(bet)
         else:
-            why = "not in the store" if not ids else \
+            why = "ESPN lists them as " + res["status"] if sits else \
+                "not in the store" if not ids else \
                 "too few games" if not any(p in rated for p in ids) else \
                 "the store has them on another team or schedule"
             out["unrated"].append({"name": name, "line": line, "why": why})

@@ -66,6 +66,8 @@ or removing a feature touches one place.
 - `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
 - `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
   (`/api/bets?stat=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.
+- `app/injuries/`: ESPN's injury list, fetched when a card needs it (at most every 10 minutes) and by the
+  daily pull. Every copy is kept in `injury_lists`. `app/projections/absences.py` turns it into figures.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).
