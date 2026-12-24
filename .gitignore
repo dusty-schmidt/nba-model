@@ -19,3 +19,4 @@ node_modules/
 # GOB's own folder in its copy of the project (settings, memory, its copy of the skills)
 .a0proj/
 .claude/settings.local.json
+.superpowers/
