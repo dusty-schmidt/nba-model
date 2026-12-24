@@ -12,8 +12,9 @@ Modes:
   teams                     pull all 30 teams' game logs (teamgamelog)
   all                       players-bulk then teams
 
-Cache: data/raw/gamelog_{pid}_{season}.json, team_{tid}_{season}.json — reruns
-skip cached files, so interrupted bulk runs resume for free.
+Cache: data/raw/gamelog_{pid}_{season}.json, team_{tid}_{season}.json. A finished
+season never changes, so it is fetched once. The current season (the last of
+SEASONS) is fetched on every run. Exits 1 if any fetch failed.
 
 Usage: uv run --group ingest python -m app.ingest.nba_official <mode> [args]
 """
@@ -23,8 +24,6 @@ import time
 from datetime import datetime
 import random
 
-from playwright.sync_api import sync_playwright
-
 from app import store
 from app.config import settings
 
@@ -33,6 +32,7 @@ SITE = "https://www.nba.com/stats/players"
 BASE = "https://stats.nba.com"
 HDRS = {"Accept": "application/json, text/plain, */*"}
 SEASONS = [2025, 2026, 2027]  # ending years: 2026 -> 2025-26
+CURRENT = SEASONS[-1]  # add the new season here each October
 
 
 def fetch_json(page, path):
@@ -90,6 +90,8 @@ def fetch_many(page, paths):
 
 
 def get_browser_page():
+    from playwright.sync_api import sync_playwright  # ingest group only
+
     pw = sync_playwright().start()
     profile = settings.data_dir / "chrome-profile"
     browser = pw.chromium.launch_persistent_context(
@@ -273,9 +275,9 @@ def pull_all_teams(page):
     return teams
 
 
-def cached_fetch(cache_name, fetch_fn):
+def cached_fetch(cache_name, fetch_fn, refresh=False):
     cache = RAW / cache_name
-    if cache.exists():
+    if cache.exists() and not refresh:
         return "cache", json.loads(cache.read_text())
     rows = fetch_fn()
     cache.write_text(json.dumps(rows))
@@ -300,7 +302,8 @@ def run_players_bulk(page, con):
                     done += 1
     con.commit()
     missing = [(pid, season) for pid, _ in players for season in SEASONS
-               if not (RAW / f"gamelog_{pid}_{season}.json").exists()]
+               if season == CURRENT
+               or not (RAW / f"gamelog_{pid}_{season}.json").exists()]
     print(f"missing fetches: {len(missing)} (batches of 6)", flush=True)
     B = 6
     for i in range(0, len(missing), B):
@@ -332,6 +335,7 @@ def run_players_bulk(page, con):
         time.sleep(1.0 + random.random() * 0.4)
     con.commit()
     print(f"players-bulk done: {done} rows, {fail} failed fetches", flush=True)
+    return fail
 
 
 def run_teams(page, con):
@@ -339,18 +343,20 @@ def run_teams(page, con):
     print(f"teams: {len(teams)}", flush=True)
     for tid, abbrev, name in teams:
         store.upsert_team(con, tid, abbrev, name)
-    done = 0
+    done = fail = 0
     for tid, abbrev, name in teams:
         for season in SEASONS:
             try:
                 state, rows = cached_fetch(
                     f"team_{tid}_{season}.json",
                     lambda tid=tid, season=season: pull_team_gamelog(page, tid, season),
+                    refresh=season == CURRENT,
                 )
                 for row in rows:
                     store.upsert_team_game(con, row)
                 done += len(rows)
             except Exception as e:
+                fail += 1
                 print(f"  FAIL team {tid} {abbrev} s{season}: {e}", flush=True)
     con.commit()
     # standings lack abbrevs; derive from each team's own matchup strings
@@ -361,7 +367,8 @@ def run_teams(page, con):
         "WHERE COALESCE(abbrev, '') = ''"
     )
     con.commit()
-    print(f"teams done: {done} team-game rows", flush=True)
+    print(f"teams done: {done} team-game rows, {fail} failed fetches", flush=True)
+    return fail
 
 
 def main():
@@ -369,6 +376,7 @@ def main():
     RAW.mkdir(parents=True, exist_ok=True)
     con = store.connect()
     pw, browser, page = get_browser_page()
+    failed = 0
     try:
         if mode == "player":
             for pid in [int(x) for x in sys.argv[2:]]:
@@ -377,27 +385,30 @@ def main():
                         state, rows = cached_fetch(
                             f"gamelog_{pid}_{season}.json",
                             lambda pid=pid, season=season: pull_gamelog(page, pid, season),
+                            refresh=season == CURRENT,
                         )
                         for row in rows:
                             store.upsert_game(con, row)
                         print(f"{pid} s{season}: {len(rows)} rows ({state})", flush=True)
                     except Exception as e:
+                        failed += 1
                         print(f"{pid} s{season}: FAIL {e}", flush=True)
             con.commit()
         elif mode == "players-bulk":
-            run_players_bulk(page, con)
+            failed = run_players_bulk(page, con)
         elif mode == "teams":
-            run_teams(page, con)
+            failed = run_teams(page, con)
         elif mode == "all":
-            run_players_bulk(page, con)
-            run_teams(page, con)
+            failed = run_players_bulk(page, con)
+            failed += run_teams(page, con)
         else:
             sys.exit(f"unknown mode {mode!r}")
     finally:
         browser.close()
         pw.stop()
-    print(f"done -> {store.DB}", flush=True)
+    print(f"done -> {store.db_path()}", flush=True)
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

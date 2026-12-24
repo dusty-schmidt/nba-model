@@ -91,7 +91,7 @@ def main():
                         store.upsert_game(con, row)
                         n += 1
     con.commit()
-    print(f"upserted {n} game rows for {name} (espn {pid}) -> {store.DB}")
+    print(f"upserted {n} game rows for {name} (espn {pid}) -> {store.db_path()}")
 
 if __name__ == "__main__":
     main()

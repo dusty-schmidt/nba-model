@@ -15,6 +15,7 @@ process. Live projection may use full history; only the backtest has
 to stay blind.
 """
 import collections
+import math
 import threading
 import unicodedata
 from statistics import NormalDist
@@ -163,13 +164,14 @@ def project(con, pid):
     if len(history) < MIN_PRIOR + 1:
         return None
     arch = history[-1]["arch"]
-    home = history[-1]["home"]
     out = {"pid": pid, "arch": arch, "games": len(history), "stats": {}}
     for stat in STATS:
-        feats, roll20 = _features(history[:-1], stat, arch, home)
+        # No schedule in the store: the venue is unknown, so average home and away.
+        away, roll20 = _features(history, stat, arch, False)
+        home, _ = _features(history, stat, arch, True)
         if stat in c["models"]:
-            proj = roll20 + float(c["models"][stat].predict(
-                np.array([feats], dtype=float))[0])
+            proj = roll20 + float(np.mean(c["models"][stat].predict(
+                np.array([away, home], dtype=float))))
         else:
             proj = roll20
         arch_sd = c["arch_sd"][stat].get(arch)
@@ -212,9 +214,12 @@ def next_game(pid):
         mu, sd = d["proj"], d["sd"]
         center = round(mu * 2) / 2.0
         lines = [round(center + off * 0.5, 1) for off in (-2, -1, 0, 1, 2)]
+        # The stats with no learned mean are read from their archetype's real misses.
+        emp = None if LEARNED[stat] else train(con)["emp"][stat].get(res["arch"])
         out["stats"][stat] = {
             "proj": _rnd(mu, 2), "sd": _rnd(sd, 2),
-            "lines": [{"line": ln, "p": _rnd(p_over(mu, sd, ln), 3)}
+            # Stats are whole numbers: "over 25" means 26 or more, so read it at 25.5.
+            "lines": [{"line": ln, "p": _rnd(p_over(mu, sd, math.floor(ln) + 0.5, emp), 3)}
                       for ln in lines],
         }
     return out
