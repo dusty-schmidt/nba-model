@@ -194,8 +194,22 @@ def save(con, players, teams):
     print(f"added {len(players)} player games, {len(teams)} team games", flush=True)
 
 
+def save_schedule(con, season):
+    """Replace the season's regular-season schedule: games get moved."""
+    games = [g for g in download("schedules", season) if g["season_type"] == "regular-season"]
+    if not games:
+        return
+    con.execute("delete from schedule where season=?", (season,))
+    con.executemany(
+        "insert into schedule(game_id, season, game_date, home, away) values(?,?,?,?,?)",
+        [(int(g["game_id"]), season, str(g["game_date"])[:10], g["home_team_abbreviation"],
+          g["away_team_abbreviation"]) for g in games])
+    con.commit()
+
+
 def daily(con, today):
     season = season_of(today)
+    save_schedule(con, season)
     # A game dated today may still be going, and a stored row is never rewritten.
     players, teams = new_rows(con, season)
     players, teams, skipped = check([p for p in players if p[1]["game_date"] < today.isoformat()],

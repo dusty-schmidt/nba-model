@@ -166,7 +166,7 @@ def project(con, pid):
     arch = history[-1]["arch"]
     out = {"pid": pid, "arch": arch, "games": len(history), "stats": {}}
     for stat in STATS:
-        # No schedule in the store: the venue is unknown, so average home and away.
+        # The card does not look up the next venue, so it averages home and away.
         away, roll20 = _features(history, stat, arch, False)
         home, _ = _features(history, stat, arch, True)
         if stat in c["models"]:

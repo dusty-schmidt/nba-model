@@ -74,6 +74,9 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     <button id="h-up" class="btn alt">+</button>
   </div>
   <div id="hdetail"></div>
+  <div id="mcard" class="card hidden"><div class="nm">Matchup</div>
+    <div class="controls"><span class="sub">opponent</span><select id="m-opp"></select></div>
+    <div id="mdetail"></div></div>
 </section>
 <section id="v-arch" class="hidden">
   <div class="card">
@@ -147,7 +150,7 @@ $('#pjlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#pjlist').inn
  $('#ld-btn').onclick=()=>loadLeaders();
  $('#ldlist').onclick=e=>{const r=e.target.closest('.row');if(r)showPlayer(r.dataset.id)};
 async function showPlayer(id){const d=await api('/api/player/'+id);$('#pdetail').innerHTML=renderPlayer(d,true);$('#pdetail').scrollIntoView({behavior:'smooth'})}
-async function projectPlayer(id){const d=await api('/api/player/'+id);const p=await api('/api/prob/'+id).catch(()=>null);$('#pjdetail').innerHTML='<div class="card"><div class="back" onclick="document.getElementById(\'pjdetail\').innerHTML=\'\'">← clear</div><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>'+(p?probTable(p):'')+projTable(d)+'<div class="note">Probability layer, walk-forward validated: learned mean for pts/reb/ast, plain roll20 for fg3m (the booster fitted shot noise), spread is the player\'s own shrunk toward their archetype. Opponent adjustments were tested and rejected — they added 0.1%.</div></div>'}
+async function projectPlayer(id){const d=await api('/api/player/'+id);const p=await api('/api/prob/'+id).catch(()=>null);$('#pjdetail').innerHTML='<div class="card"><div class="back" onclick="document.getElementById(\'pjdetail\').innerHTML=\'\'">← clear</div><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>'+(p?probTable(p):'')+projTable(d)+'<div class="note">Probability layer, walk-forward validated: learned mean for pts/reb/ast, plain roll20 for fg3m (the booster fitted shot noise), spread is the player\'s own shrunk toward their archetype. No opponent adjustment: retested on 2026-12-23, it helps points and rebounds by only about 0.2%. See the matchup card on the Hits tab.</div></div>'}
 function probTable(p){let h='<h3>next game · over/under</h3>';for(const s of ['pts','reb','ast','fg3m']){const st=p.stats[s];if(!st)continue;h+='<div style="margin:12px 0 4px;font-weight:700">'+s+' · proj '+st.proj+' ±'+st.sd+'</div><div class="chips">';for(const L of st.lines){h+='<span class="chip">'+L.line+' · '+(L.p*100).toFixed(0)+'%</span>'}h+='</div>'}return h}
 function projTable(d){const p=d.projection;if(!Object.keys(p).length)return'<div class="note">no games in store</div>';let h='<table><tr><th>stat</th><th>proj</th><th>±sd</th><th>n</th></tr>';for(const s of STATS){if(!p[s])continue;h+='<tr><td>'+s+'</td><td>'+p[s].mean+'</td><td>'+p[s].std+'</td><td>'+p[s].n+'</td></tr>'}return h+'</table>'}
 function renderPlayer(d,withProj){let h='<div class="back" onclick="document.getElementById(\'pdetail\').innerHTML=\'\'">← back to search</div><div class="card">';h+='<div style="display:flex;justify-content:space-between;align-items:center"><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>';if(d.arch!=null)h+='<span class="badge" style="background:'+PAL[d.arch%12]+'30;color:'+PAL[d.arch%12]+'">arch '+d.arch+'</span>';h+='</div>';
@@ -159,7 +162,7 @@ if(withProj){h+='<h3>roll20 projection</h3>'+projTable(d)}
 h+='</div>';return h}
 let HID=null,hseq=0;
 $('#hsearch').oninput=e=>{clearTimeout(deb);deb=setTimeout(()=>searchP(e.target.value.trim(),'hlist'),250)};
-$('#hlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#hlist').innerHTML='';$('#hsearch').value='';HID=r.dataset.id;$('#h-line').value='';loadHits()}};
+$('#hlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#hlist').innerHTML='';$('#hsearch').value='';HID=r.dataset.id;$('#h-line').value='';$('#m-opp').value='';loadHits();loadMatchup()}};
 async function loadHits(){if(!HID)return;const seq=++hseq;const line=$('#h-line').value;
  try{const d=await api('/api/hits/'+HID+'?stat='+$('#h-stat').value+(line===''?'':'&line='+line));if(seq!==hseq)return;
   $('#h-line').value=d.line;const what=$('#h-stat').selectedOptions[0].text;
@@ -169,11 +172,25 @@ async function loadHits(){if(!HID)return;const seq=++hseq;const line=$('#h-line'
   for(const g of d.games)h+='<tr><td>'+g.date+'</td><td>'+(g.ha==='H'?'vs ':'@ ')+g.opp+'</td><td>'+g.min+'</td><td class="'+(g.value>d.line?'over':g.value<d.line?'under':'sub')+'"><b>'+g.value+'</b></td></tr>';
   $('#hdetail').innerHTML=h+'</table></div><div class="note">Regular-season games the player appeared in. "Last" windows can reach into earlier seasons.</div></div>'}
  catch(e){if(seq===hseq)$('#hdetail').innerHTML='<div class="card">'+e.message+'</div>'}}
-$('#h-stat').onchange=()=>{$('#h-line').value='';loadHits()};
+$('#h-stat').onchange=()=>{$('#h-line').value='';loadHits();loadMatchup()};
+$('#m-opp').onchange=()=>loadMatchup();
 $('#h-line').onchange=()=>loadHits();
 const stepLine=by=>{$('#h-line').value=Math.max(0.5,(parseFloat($('#h-line').value)||0)+by);loadHits()};
 $('#h-down').onclick=()=>stepLine(-1);
 $('#h-up').onclick=()=>stepLine(1);
+let mseq=0;
+async function loadMatchup(){if(!HID)return;const seq=++mseq;const opp=$('#m-opp').value;
+ try{const d=await api('/api/matchup/'+HID+'?stat='+$('#h-stat').value+(opp?'&opp='+opp:''));if(seq!==mseq)return;
+  $('#mcard').classList.remove('hidden');
+  $('#m-opp').innerHTML=(d.opp?'':'<option value="">pick a team</option>')+d.teams.map(t=>'<option>'+t+'</option>').join('');$('#m-opp').value=d.opp||'';
+  const what=$('#h-stat').selectedOptions[0].text;
+  let h='<div class="sub">'+(d.team?d.name+' played for '+d.team+' on '+d.team_as_of+'. ':'')+(d.next?'Next: '+d.next.date+' '+(d.next.ha==='H'?'vs ':'@ ')+d.next.opp+'.':'No upcoming game on the schedule.')+'</div>';
+  h+='<div class="sub" style="margin-top:6px">'+(d.group?'Same group: '+d.group.members.join(', ')+' …':d.name+' has no player group, so only the all-players figures are shown.')+'</div>';
+  const row=(label,s)=>!s?'':'<tr><td>'+label+'</td><td><b>'+(s.diff==null?'–':(s.diff>0?'+':'')+s.diff)+'</b></td><td>'+(s.above==null?'–':Math.round(100*s.above)+'%')+'</td><td>'+s.games+'</td></tr>';
+  for(const s of d.seasons){h+='<h3>'+s.label+' · '+what+' vs '+d.opp+'</h3><div class="scroll"><table><tr><th>who</th><th>vs own avg</th><th>beat avg</th><th>games</th></tr>'+row('Same group vs '+d.opp,s.group)+row('Same group, all teams',s.group_league)+row('All players vs '+d.opp,s.everyone)+'</table></div>';
+   if(s.games.length)h+='<details><summary class="sub" style="cursor:pointer;padding:6px 0">the '+s.games.length+' games behind it</summary><div class="scroll"><table><tr><th>player</th><th>date</th><th>'+what+'</th><th>usual</th></tr>'+s.games.map(g=>'<tr><td>'+g.name+'</td><td>'+g.date+'</td><td class="'+(g.value>g.usual?'over':'under')+'"><b>'+g.value+'</b></td><td>'+g.usual+'</td></tr>').join('')+'</table></div></details>'}
+  $('#mdetail').innerHTML=h+'<div class="note">Each game against the player\'s own average that season, 10+ minutes, without '+d.name+'. Tested as a predictor: it adds very little (points and rebounds, about 0.2%) and nothing reliable for assists or threes. Treat it as context.</div>'}
+ catch(e){if(seq===mseq){$('#mcard').classList.remove('hidden');$('#mdetail').innerHTML='<div class="sub">'+e.message+'</div>'}}}
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');
 $('#arch-grid').innerHTML=a.clusters.map(c=>{const cen=['pts36','reb36','ast36','usg','ts','ftr','ast_tov','pm36'].map(f=>'<span class="chip">'+f+' '+c.centroid[f]+'</span>').join('');const top=c.top.map(m=>'<span class="chip">'+m.name+'</span>').join('');return '<div class="card archcard" style="--ac:'+PAL[c.arch%12]+'"><div class="nm">'+(c.name||'cluster '+c.arch)+'</div><div class="sub">arch '+c.arch+' · '+c.size+' players'+(c.desc?' · '+c.desc:'')+'</div><div class="sub" style="margin:6px 0 4px">top members</div><div class="chips">'+top+'</div><div class="sub" style="margin:8px 0 4px">centroid</div><div class="chips">'+cen+'</div></div>'}).join('');
@@ -212,7 +229,7 @@ $('#btn-auto').onclick=async()=>{const b=$('#btn-auto');b.disabled=true;b.textCo
 async function loadModel(){const s=await api('/api/state');let h='<div class="card"><div class="nm">data coverage</div><table>';
 h+='<tr><td>players</td><td>'+s.players+'</td></tr><tr><td>player-games (official)</td><td>'+s.games+'</td></tr><tr><td>team-games</td><td>'+s.team_games+'</td></tr><tr><td>seasons</td><td>'+s.seasons.join(', ')+'</td></tr><tr><td>current k</td><td>'+(s.k==null?'unassigned':s.k)+'</td></tr></table></div>';
 h+='<div class="card"><div class="nm">baseline yardstick (MAE)</div><div class="sub">'+s.baseline.label+'</div><table>';for(const[k,v]of Object.entries(s.baseline)){if(k==='label')continue;h+='<tr><td>'+k+'</td><td>'+v+'</td></tr>'}h+='</table><div class="note">any fancier model must beat these numbers league-wide, or it is noise.</div></div>';
-h+='<div class="card"><div class="nm">roadmap</div><div class="note">phase 1 (done): data layer (ESPN + official via bridge), walk-forward baseline, archetypes, auto-k.<br>phase 2 (done): learned mean + per-player variance, live over/under probabilities on the Project tab. Pooled Brier 0.1711 vs 0.1773 naive.<br>phase 2b (rejected on evidence): opponent and opponent \u00d7 archetype adjustments. Worth ~0.1% and the archetype form lost to the plain one over 38,527 walk-forward games. See README.<br>phase 3: rest days, schedule and injury context \u2014 the real remaining gap.</div></div>';
+h+='<div class="card"><div class="nm">roadmap</div><div class="note">phase 1 (done): data layer (ESPN + official via bridge), walk-forward baseline, archetypes, auto-k.<br>phase 2 (done): learned mean + per-player variance, live over/under probabilities on the Project tab. Pooled Brier 0.1711 vs 0.1773 naive.<br>phase 2b: opponent \u00d7 archetype retested by date (26,359 games). Real but tiny for pts and reb (~0.2%), none for ast or 3pm, so it is shown as context, not in the odds.<br>phase 3: rest days, schedule and injury context \u2014 the real remaining gap.</div></div>';
 $('#model-info').innerHTML=h}
 show('players');
 (async()=>{try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games';await loadLeaders()}catch(e){$('#hdr-sub').textContent='API offline'}})();

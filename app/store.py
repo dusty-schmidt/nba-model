@@ -46,6 +46,13 @@ CREATE TABLE IF NOT EXISTS team_games (
     PRIMARY KEY (team_id, game_id)
 );
 CREATE INDEX IF NOT EXISTS idx_team_games_date ON team_games(game_date);
+CREATE TABLE IF NOT EXISTS schedule (
+    game_id INTEGER PRIMARY KEY,
+    season INTEGER NOT NULL,
+    game_date TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL
+);
 """
 
 

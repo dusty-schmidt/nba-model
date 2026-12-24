@@ -6,7 +6,7 @@ import pytest
 
 from app.ingest import sdv_pull as sdv
 
-SCHEDULE = [{"game_id": "0022600500", "game_date": "2026-12-22",
+SCHEDULE = [{"game_id": "0022600500", "game_date": "2026-12-22", "season_type": "regular-season",
              "home_team_abbreviation": "DEN", "away_team_abbreviation": "DAL",
              "home_wl": "W", "away_wl": "L"}]
 
@@ -141,3 +141,19 @@ def test_todays_games_wait_until_tomorrow(con, sources):
     assert sdv.daily(con, date(2026, 12, 22)) == 0  # the game is that same day: maybe unfinished
     assert jokic(con) is None
     assert con.execute("select count(*) from team_games where game_id=22600500").fetchone() == (0,)
+
+
+def test_the_schedule_is_replaced_on_every_pull(con, sources):
+    def game(gid, day, kind="regular-season"):
+        return {"game_id": gid, "game_date": day, "season_type": kind, "home_wl": None,
+                "away_wl": None, "home_team_abbreviation": "DEN",
+                "away_team_abbreviation": "DAL"}
+
+    sources.update(player_boxscores=[], team_boxscores=[], finals=0,
+                   schedules=[game("0022600900", "2026-12-25"),
+                              game("0012600001", "2026-10-05", "preseason")])
+    pull(con)
+    sources["schedules"] = [game("0022600900", "2026-12-27")]  # moved
+    pull(con)
+    assert con.execute("select game_id, game_date, home, away from schedule").fetchall() \
+        == [(22600900, "2026-12-27", "DEN", "DAL")]

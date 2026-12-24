@@ -153,14 +153,21 @@ Changed 2026-12-23: the live card now uses the newest game, averages home and aw
 no schedule), uses the empirical tails for fg3m as the table says, and reads "over 25" as 26 or
 more. The figures above are from the backtest and were not rerun.
 
+Matchups, retested 2026-12-23 (`opptest.py`, date by date; 26,359 games from 2025-26 on). This
+replaces the earlier rejection, whose test was not truly walk-forward. Mean absolute error:
+
+| stat | base | + opponent | + opponent x archetype | passes the rule set beforehand |
+|---|---|---|---|---|
+| pts | 4.9327 | 4.9252 | 4.9236 | yes |
+| reb | 1.9978 | 1.9946 | 1.9938 | yes, barely |
+| ast | 1.4361 | 1.4341 | 1.4341 | no |
+| fg3m | 0.9596 | 0.9603 | 0.9598 | no |
+
+The gain is real for points and rebounds but tiny (about 0.2%), so matchups are shown as context and
+are not in the odds.
+
 Rejected on evidence, do not rebuild:
 
-- **Opponent and opponent x archetype adjustments.** (Needs a retest: `opptest.py` goes player by
-  player, not by date, so it is not truly walk-forward.) Walk-forward over 38,527
-  player-games: roll20 4.928 MAE, +opponent 4.922, +archetype 4.924. The
-  archetype layer loses to the plain one; all opponent adjustment together is
-  worth ~0.1%. Split-half reliability of archetype-specific defensive ratings
-  is +0.04..+0.39 against +0.52 for overall team defense — mostly noise.
 - **Quality tiers via efficiency.** Archetype explains 27% of TS% variance but
   only 8.6% of impact variance; corr(TS%, impact) = 0.27. Rim protectors lead
   the league in TS (65.0%) at ~zero impact. Efficiency is role-conditional.

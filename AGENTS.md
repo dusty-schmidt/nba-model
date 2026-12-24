@@ -64,6 +64,8 @@ or removing a feature touches one place.
 - `app/players/`: players, their cards and the league leaders (`/api/state`, `/api/players`,
   `/api/player/<id>`, `/api/leaders`).
 - `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
+- `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
+  player's own average (`/api/matchup/<id>?stat=&opp=`).
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
