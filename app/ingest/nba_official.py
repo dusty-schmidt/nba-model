@@ -33,6 +33,7 @@ BASE = "https://stats.nba.com"
 HDRS = {"Accept": "application/json, text/plain, */*"}
 SEASONS = [2025, 2026, 2027]  # ending years: 2026 -> 2025-26
 CURRENT = SEASONS[-1]  # add the new season here each October
+TRIES, RETRY_WAIT = 3, 30  # NBA.com drops some requests; try those again after a pause
 
 
 def fetch_json(page, path):
@@ -285,33 +286,16 @@ def cached_fetch(cache_name, fetch_fn, refresh=False):
     return "fetch", rows
 
 
-def run_players_bulk(page, con):
-    players = pull_all_player_ids(page)
-    print(f"bulk: {len(players)} current-roster players", flush=True)
-    for pid, name in players:
-        store.upsert_player(con, pid, name)
-    con.commit()
-    done = fail = 0
-    # upsert everything already cached (idempotent; recovers mid-run kills)
-    for pid, _ in players:
-        for season in SEASONS:
-            cache = RAW / f"gamelog_{pid}_{season}.json"
-            if cache.exists():
-                for row in json.loads(cache.read_text()):
-                    store.upsert_game(con, row)
-                    done += 1
-    con.commit()
-    missing = [(pid, season) for pid, _ in players for season in SEASONS
-               if season == CURRENT
-               or not (RAW / f"gamelog_{pid}_{season}.json").exists()]
-    print(f"missing fetches: {len(missing)} (batches of 6)", flush=True)
+def fetch_gamelogs(page, con, wanted):
+    """Fetch and store each (player, season) gamelog. Returns (rows stored, those that failed)."""
+    done, failed = 0, []
     B = 6
-    for i in range(0, len(missing), B):
-        batch = missing[i:i + B]
+    for i in range(0, len(wanted), B):
+        batch = wanted[i:i + B]
         try:
             results = fetch_many(page, [gamelog_path(p, s) for p, s in batch])
         except Exception as e:
-            fail += len(batch)
+            failed += batch
             print(f"  BATCH FAIL: {e}", flush=True)
             time.sleep(3)
             continue
@@ -326,13 +310,45 @@ def run_players_bulk(page, con):
                     store.upsert_game(con, row)
                 done += len(parsed)
             except Exception as e:
-                fail += 1
+                failed.append((pid, season))
                 print(f"  FAIL {pid} s{season}: {e}", flush=True)
         con.commit()
         if (i // B) % 10 == 0:
-            print(f"  progress: {i + len(batch)}/{len(missing)} fetches, "
-                  f"{done} rows, {fail} fails", flush=True)
+            print(f"  progress: {i + len(batch)}/{len(wanted)} fetches, "
+                  f"{done} rows, {len(failed)} fails", flush=True)
         time.sleep(1.0 + random.random() * 0.4)
+    return done, failed
+
+
+def run_players_bulk(page, con):
+    players = pull_all_player_ids(page)
+    print(f"bulk: {len(players)} current-roster players", flush=True)
+    for pid, name in players:
+        store.upsert_player(con, pid, name)
+    con.commit()
+    done = 0
+    # upsert everything already cached (idempotent; recovers mid-run kills)
+    for pid, _ in players:
+        for season in SEASONS:
+            cache = RAW / f"gamelog_{pid}_{season}.json"
+            if cache.exists():
+                for row in json.loads(cache.read_text()):
+                    store.upsert_game(con, row)
+                    done += 1
+    con.commit()
+    missing = [(pid, season) for pid, _ in players for season in SEASONS
+               if season == CURRENT
+               or not (RAW / f"gamelog_{pid}_{season}.json").exists()]
+    print(f"missing fetches: {len(missing)} (batches of 6)", flush=True)
+    for attempt in range(TRIES):
+        if attempt:
+            print(f"retrying {len(missing)} failed fetches", flush=True)
+            time.sleep(RETRY_WAIT)
+        rows_in, missing = fetch_gamelogs(page, con, missing)
+        done += rows_in
+        if not missing:
+            break
+    fail = len(missing)
     con.commit()
     print(f"players-bulk done: {done} rows, {fail} failed fetches", flush=True)
     return fail

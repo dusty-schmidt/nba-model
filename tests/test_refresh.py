@@ -76,3 +76,19 @@ def test_tests_and_the_service_do_not_need_the_browser_library():
     """playwright is in the ingest group only: the deploy's ./test runs without it."""
     code = "import sys; sys.modules['playwright'] = None; import app.ingest.nba_official"
     assert subprocess.run([sys.executable, "-c", code], cwd=ROOT).returncode == 0
+
+
+def test_a_dropped_fetch_is_tried_again(con, monkeypatch, tmp_path):
+    _setup(con, monkeypatch, tmp_path)
+    answer, calls = nba.fetch_many, []
+
+    def drops_once(page, paths):
+        calls.append(paths)
+        if len(calls) == 1:
+            return [{"status": 0, "body": "TypeError: Failed to fetch"} for _ in paths]
+        return answer(page, paths)
+
+    monkeypatch.setattr(nba, "fetch_many", drops_once)
+    assert nba.run_players_bulk(None, con) == 0
+    assert len(calls) == 2
+    assert con.execute("select pts from game_logs where game_id=999").fetchone() == (41.0,)
