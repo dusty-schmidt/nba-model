@@ -64,6 +64,8 @@ or removing a feature touches one place.
 - `app/players/`: players, their cards and the league leaders (`/api/state`, `/api/players`,
   `/api/player/<id>`, `/api/leaders`).
 - `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
+- `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
+  (`/api/bets?stat=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).

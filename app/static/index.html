@@ -78,6 +78,18 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     <div class="controls"><span class="sub">opponent</span><select id="m-opp"></select></div>
     <div id="mdetail"></div></div>
 </section>
+<section id="v-bets" class="hidden">
+  <div class="card">
+    <div class="nm">Best bets</div>
+    <div class="sub">DraftKings lines, ranked by the model's chance minus what the price needs</div>
+    <div class="controls">
+      <select id="b-stat" style="flex:1"><option value="reb">rebounds</option><option value="ast">assists</option><option value="pts">points</option><option value="fg3m">threes</option></select>
+      <button id="b-get" class="btn">get latest lines</button>
+    </div>
+    <div id="b-info" class="sub"></div>
+  </div>
+  <div id="b-list"></div>
+</section>
 <section id="v-arch" class="hidden">
   <div class="card">
     <div class="nm">cluster-count accuracy</div>
@@ -124,6 +136,7 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
 <nav class="tabs">
   <button data-v="players" class="on"><span class="ic">🏀</span>Players</button>
   <button data-v="hits"><span class="ic">📊</span>Hits</button>
+  <button data-v="bets"><span class="ic">💰</span>Best bets</button>
   <button data-v="arch"><span class="ic">🧩</span>Archetypes</button>
   <button data-v="project"><span class="ic">🎯</span>Project</button>
   <button data-v="model"><span class="ic">⚙️</span>Model</button>
@@ -134,7 +147,7 @@ const PAL=["#f97316","#38bdf8","#4ade80","#f472b6","#a78bfa","#facc15","#fb7185"
 const STATS=["minutes","pts","reb","ast","stl","blk","tov","fg3m"];
 let ARCH_LOADED=false;
 async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function show(v){['players','hits','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel()}
+function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets')loadBets()}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function spark(vals){if(!vals.length)return'';const w=Math.max(vals.length*12,120),h=64,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const pts=vals.map((v,i)=>((i*(w/((vals.length-1)||1))).toFixed(1))+','+((h-8-((v-mn)/rg)*(h-16)).toFixed(1))).join(' ');return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#f97316" stroke-width="2.5"/></svg><div class="note">last '+vals.length+' games, pts · min '+mn+' · max '+mx+'</div>'}
 let deb;
@@ -150,7 +163,7 @@ $('#pjlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#pjlist').inn
  $('#ld-btn').onclick=()=>loadLeaders();
  $('#ldlist').onclick=e=>{const r=e.target.closest('.row');if(r)showPlayer(r.dataset.id)};
 async function showPlayer(id){const d=await api('/api/player/'+id);$('#pdetail').innerHTML=renderPlayer(d,true);$('#pdetail').scrollIntoView({behavior:'smooth'})}
-async function projectPlayer(id){const d=await api('/api/player/'+id);const p=await api('/api/prob/'+id).catch(()=>null);$('#pjdetail').innerHTML='<div class="card"><div class="back" onclick="document.getElementById(\'pjdetail\').innerHTML=\'\'">← clear</div><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>'+(p?probTable(p):'')+projTable(d)+'<div class="note">Tested month by month from 2025-26 on. Rebound, assist and most three-point odds are close to how often it happened; points overs run about 4 to 6 points high, as do three-point odds above 60%. Injuries and rest are not considered. No sportsbook lines were tested.</div></div>'}
+async function projectPlayer(id){const d=await api('/api/player/'+id);const p=await api('/api/prob/'+id).catch(()=>null);$('#pjdetail').innerHTML='<div class="card"><div class="back" onclick="document.getElementById(\'pjdetail\').innerHTML=\'\'">← clear</div><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>'+(p?probTable(p):'')+projTable(d)+'<div class="note">Tested month by month from 2025-26 on. Rebound, assist and most three-point odds are close to how often it happened; points odds now run about 2 points high at most, and three-point odds above 60% run well high. Injuries and rest are not considered. No sportsbook lines were tested.</div></div>'}
 function probTable(p){let h='<h3>next game · over/under</h3>'+'<div class="sub">'+(p.next?p.next.date+' '+(p.next.ha==='H'?'vs ':'@ ')+p.next.opp:'no game on the schedule: home and away averaged, no opponent')+'</div>';for(const s of ['pts','reb','ast','fg3m']){const st=p.stats[s];if(!st)continue;h+='<div style="margin:12px 0 4px;font-weight:700">'+s+' · proj '+st.proj+' ±'+st.sd+'</div>'+(st.opp_shift?'<div class="sub" style="margin-bottom:4px">includes '+(st.opp_shift>0?'+':'')+st.opp_shift+' for the opponent</div>':'')+'<div class="chips">';for(const L of st.lines){h+='<span class="chip">'+L.line+' · '+(L.p*100).toFixed(0)+'%</span>'}h+='</div>'}return h}
 function projTable(d){const p=d.projection;if(!Object.keys(p).length)return'<div class="note">no games in store</div>';let h='<table><tr><th>stat</th><th>proj</th><th>±sd</th><th>n</th></tr>';for(const s of STATS){if(!p[s])continue;h+='<tr><td>'+s+'</td><td>'+p[s].mean+'</td><td>'+p[s].std+'</td><td>'+p[s].n+'</td></tr>'}return h+'</table>'}
 function renderPlayer(d,withProj){let h='<div class="back" onclick="document.getElementById(\'pdetail\').innerHTML=\'\'">← back to search</div><div class="card">';h+='<div style="display:flex;justify-content:space-between;align-items:center"><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>';if(d.arch!=null)h+='<span class="badge" style="background:'+PAL[d.arch%12]+'30;color:'+PAL[d.arch%12]+'">arch '+d.arch+'</span>';h+='</div>';
@@ -191,6 +204,30 @@ async function loadMatchup(){if(!HID)return;const seq=++mseq;const opp=$('#m-opp
    if(s.games.length)h+='<details><summary class="sub" style="cursor:pointer;padding:6px 0">the '+s.games.length+' games behind it</summary><div class="scroll"><table><tr><th>player</th><th>date</th><th>'+what+'</th><th>usual</th></tr>'+s.games.map(g=>'<tr><td>'+g.name+'</td><td>'+g.date+'</td><td class="'+(g.value>g.usual?'over':'under')+'"><b>'+g.value+'</b></td><td>'+g.usual+'</td></tr>').join('')+'</table></div></details>'}
   $('#mdetail').innerHTML=h+'<div class="note">"vs avg" and "beat" compare each game with that player\'s own average that season, 10+ minutes, without '+d.name+'. Tested as a predictor: it adds very little (points and rebounds, about 0.2%) and nothing reliable for assists or threes. Project odds include this effect for points and rebounds.</div>'}
  catch(e){if(seq===mseq){$('#mcard').classList.remove('hidden');$('#mdetail').innerHTML='<div class="sub">'+e.message+'</div>'}}}
+let bseq=0;
+const odds=p=>(p>0?'+':'')+p,pc=v=>Math.round(100*v)+'%',esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const at=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
+async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,b=$('#b-get');b.disabled=!!fresh;if(fresh)$('#b-info').textContent='getting lines…';
+ try{const d=await api('/api/bets'+(fresh?'/refresh':'')+'?stat='+stat,fresh?{method:'POST'}:undefined);if(seq!==bseq)return;drawBets(d)}
+ catch(e){if(seq===bseq)$('#b-info').textContent=e.message}
+ if(seq===bseq)b.disabled=false}
+function betCard(b,what){const n=Math.min(10,b.games);
+ return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><div class="nm">'+esc(b.name)+'</div><div class="sub">'+b.team+(b.ha==='H'?' vs ':' @ ')+b.opp+' · '+at(b.tip)+'</div></div><div style="text-align:right"><div class="nm '+(b.gap>0?'over':'sub')+'">'+(b.gap>0?'+':'')+(100*b.gap).toFixed(1)+'</div><div class="sub">value</div></div></div>'
+ +'<div style="margin:8px 0 4px;font-weight:700">'+b.side+' '+b.line+' '+what+' at '+odds(b.price)+'</div>'
+ +'<div class="sub">model '+pc(b.chance)+' · needs '+pc(b.need)+' · projects '+b.proj+'<br>'+b.side+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'</div>'
+ +b.notes.map(t=>'<div class="sub" style="color:#facc15;margin-top:4px">⚠ '+esc(t)+'</div>').join('')+'</div>'}
+function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;
+ $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet. Getting them costs about 1 credit a game.':'lines from '+new Date(d.as_of).toLocaleDateString([],{month:'short',day:'numeric'})+' '+at(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left');
+ const good=d.bets.filter(b=>b.gap>=0.03),rest=d.bets.filter(b=>b.gap<0.03);
+ let h='';
+ if(d.as_of&&!d.bets.length&&!d.unrated.length)h+='<div class="card sub">No '+what+' lines for games still to start. Books usually post them on game day.</div>';
+ if(d.bets.length)h+='<h3>value · '+good.length+' of '+d.bets.length+'</h3>'+(good.map(b=>betCard(b,what)).join('')||'<div class="card sub">Nothing worth a look at these prices.</div>');
+ if(rest.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+rest.length+' with little or no value</summary>'+rest.map(b=>betCard(b,what)).join('')+'</details>';
+ if(d.unrated.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+d.unrated.length+' not rated</summary><div class="card sub">'+d.unrated.map(u=>esc(u.name)+' '+u.line+': '+esc(u.why)).join('<br>')+'</div></details>';
+ if(d.bets.length)h+='<div class="note">Value is in percentage points; under 3 is within the model\'s error. The model does not know injuries, rest or lineups, and has not been tested against real sportsbook lines: the biggest gaps are also where it is most likely to be missing something.</div>';
+ $('#b-list').innerHTML=h}
+$('#b-stat').onchange=()=>loadBets();
+$('#b-get').onclick=()=>loadBets(true);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');
 $('#arch-grid').innerHTML=a.clusters.map(c=>{const cen=['pts36','reb36','ast36','usg','ts','ftr','ast_tov','pm36'].map(f=>'<span class="chip">'+f+' '+c.centroid[f]+'</span>').join('');const top=c.top.map(m=>'<span class="chip">'+m.name+'</span>').join('');return '<div class="card archcard" style="--ac:'+PAL[c.arch%12]+'"><div class="nm">'+(c.name||'cluster '+c.arch)+'</div><div class="sub">arch '+c.arch+' · '+c.size+' players'+(c.desc?' · '+c.desc:'')+'</div><div class="sub" style="margin:6px 0 4px">top members</div><div class="chips">'+top+'</div><div class="sub" style="margin:8px 0 4px">centroid</div><div class="chips">'+cen+'</div></div>'}).join('');

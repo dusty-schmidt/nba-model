@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # The SQLite store, the archetype meta, the raw pull cache and the browser profile (never in git).
     data_dir: Path = ROOT / "data"
+    # The Odds API key, for the Best bets lines (live: from ~/lab/secrets/odds-api.env). Empty: no lines.
+    odds_api_key: str = ""
     # The Chromium the NBA.com pulls drive. Only some builds pass Akamai (see app/ingest/nba_official.py);
     # empty uses Playwright's own (`uv run --group ingest playwright install chromium`).
     chrome_path: str = ""

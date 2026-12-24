@@ -8,6 +8,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 
 from app.archetypes.router import router as archetypes_router
+from app.bets.router import router as bets_router
 from app.config import settings
 from app.hits.router import router as hits_router
 from app.matchups.router import router as matchups_router
@@ -25,6 +26,7 @@ app.include_router(players_router)
 app.include_router(projections_router)
 app.include_router(hits_router)
 app.include_router(matchups_router)
+app.include_router(bets_router)
 app.include_router(archetypes_router)
 
 

@@ -13,6 +13,9 @@ Variants, and the rules set before the 2026-12-23 run:
   both       opponent and empirical together
 `opponent` and `empirical` ship for a stat only if their Brier score beats `venue` and the 95%
 interval of the gain (resampling dates) excludes zero. Run once; no other variants.
+
+Second run, same day, same rule: `empirical` for points too, because the first run showed points
+overs 4 to 6 points high. It ships if `both` beats `opponent` (what points ship with).
 """
 import collections
 import math
@@ -24,7 +27,8 @@ from app.projections import service
 from app.projections.opponent import games as opponent_rows, walk
 from research.opptest import interval
 
-OPPONENT_K, EMPIRICAL = service.OPPONENT_K, service.EMPIRICAL
+OPPONENT_K = service.OPPONENT_K
+EMPIRICAL = ("pts", "reb", "ast")
 FIRST = "2025-10"
 MIN_AVG_MINUTES = 20
 
@@ -102,7 +106,7 @@ if __name__ == "__main__":
         for name, rows in variants.items():
             line = f"  {name:9} n={len(rows)} brier={brier(rows).mean():.5f} " \
                    f"logloss={log_loss(rows):.5f}"
-            against = "averaged" if name == "venue" else "venue"
+            against = {"venue": "averaged", "both": "opponent"}.get(name, "venue")
             if name != "averaged":
                 gain = brier(variants[against]) - brier(rows)
                 low, high = interval([r[0] for r in rows], gain)

@@ -66,10 +66,12 @@ def games(con, stat):
         order by 5, l.game_id, l.espn_id""").fetchall()
 
 
-def upcoming(con, stat, pid, arch, opp, k_opp, k_arch):
-    """The adjustment for this player's next game against `opp`, from every game stored."""
+def upcoming(con, stat, asks, k_opp, k_arch):
+    """{player: adjustment for their next game}, from every game stored. asks: (player,
+    archetype or None, opponent)."""
     rows = games(con, stat)
     season = max(r[3] for r in rows)
     effects = {}
-    walk(rows + [(pid, arch, opp, season, "9999", None)], k_opp, k_arch, effects)
-    return effects.get((pid, "9999"), 0.0)
+    walk(rows + [(pid, arch, opp, season, "9999", None) for pid, arch, opp in asks],
+         k_opp, k_arch, effects)
+    return {pid: effects.get((pid, "9999"), 0.0) for pid, _, _ in asks}

@@ -8,7 +8,7 @@ Implements the strategy validated walk-forward in research/projections.py:
   spread  the player's own residual sd against the rolling mean,
           shrunk toward their archetype's pooled residual sd
           (K=25 pseudo-games)
-  tails   empirical residual distribution for reb, ast and fg3m; normal for pts
+  tails   the archetype's real misses; a normal curve only if it has too few
   next    venue from the schedule; opponent x archetype effect on pts and reb
 
 Models train once over all available history and are cached in
@@ -34,9 +34,8 @@ MIN_PRIOR = 10
 K_SD = 25.0
 EPS = 1e-3
 EMP_MIN = 200
-# Each of these passed research/projections.py for these stats.
+# Passed research/projections.py for these stats.
 OPPONENT_K = {"pts": (200, 400), "reb": (800, 200)}  # (k_opp, k_arch) from research/opptest.py
-EMPIRICAL = ("reb", "ast")
 STATS = ("pts", "reb", "ast", "fg3m")
 LEARNED = {"pts": True, "reb": True, "ast": True, "fg3m": False}
 
@@ -188,26 +187,47 @@ def resolve(con, name):
     return best[0] if best and best[1] > 0 else None
 
 
-def project(con, pid):
-    """Next-game projection and spread for one player. With a game on the schedule it uses that
-    venue and opponent; without one it averages home and away."""
+def project_many(con, pids, stats=STATS):
+    """{player: next-game projection and spread}, without those who have too little history. With
+    a game on the schedule it uses that venue and opponent; without one it averages home and away."""
     c = train(con)
-    history = _load(con).get(pid) or []
-    if len(history) < MIN_PRIOR + 1:
-        return None
-    arch = history[-1]["arch"]
-    team, _ = matchups.current_team(con, pid)
-    upcoming = matchups.next_game(con, team) if team else None
-    home = upcoming["ha"] == "H" if upcoming else None
-    out = {"pid": pid, "arch": arch, "games": len(history), "next": upcoming, "stats": {}}
-    for stat in STATS:
-        (proj, sd), = estimate(c, stat, [(pid, history, arch, home)])
-        shift = 0.0
-        if upcoming and stat in OPPONENT_K:
-            shift = opponent.upcoming(con, stat, pid, None if arch == -1 else arch,
-                                      upcoming["opp"], *OPPONENT_K[stat])
-        out["stats"][stat] = {"proj": proj + shift, "sd": sd, "shift": shift}
+    per = _load(con)
+    names = dict(con.execute("select espn_id, name from players"))
+    out = {}
+    for pid in pids:
+        history = per.get(pid) or []
+        if len(history) < MIN_PRIOR + 1:
+            continue
+        team, _ = matchups.current_team(con, pid)
+        out[pid] = {"pid": pid, "name": names.get(pid, str(pid)), "arch": history[-1]["arch"],
+                    "games": len(history), "log": history, "team": team,
+                    "next": matchups.next_game(con, team) if team else None, "stats": {}}
+    if not out:
+        return out
+    for stat in stats:
+        shifts = {}
+        asks = [(pid, None if r["arch"] == -1 else r["arch"], r["next"]["opp"])
+                for pid, r in out.items() if r["next"]]
+        if asks and stat in OPPONENT_K:
+            shifts = opponent.upcoming(con, stat, asks, *OPPONENT_K[stat])
+        items = [(pid, r["log"], r["arch"], r["next"]["ha"] == "H" if r["next"] else None)
+                 for pid, r in out.items()]
+        for (pid, *_), (proj, sd) in zip(items, estimate(c, stat, items)):
+            shift = shifts.get(pid, 0.0)
+            out[pid]["stats"][stat] = {"proj": proj + shift, "sd": sd, "shift": shift}
     return out
+
+
+def project(con, pid):
+    return project_many(con, [pid]).get(pid)
+
+
+def chance_over(con, res, stat, line):
+    """P(over the line) from a projection. Stats are whole numbers, so "over 25" means 26 or
+    more: read it at 25.5. Misses are lopsided, so use the archetype's real ones."""
+    d = res["stats"][stat]
+    return p_over(d["proj"], d["sd"], math.floor(line) + 0.5,
+                  train(con)["emp"][stat].get(res["arch"]))
 
 
 def p_over(mu, sd, line, emp=None):
@@ -224,24 +244,18 @@ def next_game(pid):
     """The API's card: each stat's projection and spread, and P(over) at five lines around it.
     None if the player has too little history."""
     con = store.connect()
-    name = con.execute("select name from players where espn_id=?",
-                       (pid,)).fetchone()
     res = project(con, pid)
     if res is None:
         return None
-    out = {"pid": pid, "name": name[0] if name else str(pid),
+    out = {"pid": pid, "name": res["name"],
            "arch": res["arch"], "games": res["games"], "next": res["next"], "stats": {}}
     for stat, d in res["stats"].items():
         mu, sd = d["proj"], d["sd"]
         center = round(mu * 2) / 2.0
         lines = [round(center + off * 0.5, 1) for off in (-2, -1, 0, 1, 2)]
-        # Some stats are lopsided, so a normal curve misleads: use the archetype's real misses.
-        real = stat in EMPIRICAL or not LEARNED[stat]
-        emp = train(con)["emp"][stat].get(res["arch"]) if real else None
         out["stats"][stat] = {
             "proj": _rnd(mu, 2), "sd": _rnd(sd, 2), "opp_shift": _rnd(d["shift"], 2),
-            # Stats are whole numbers: "over 25" means 26 or more, so read it at 25.5.
-            "lines": [{"line": ln, "p": _rnd(p_over(mu, sd, math.floor(ln) + 0.5, emp), 3)}
+            "lines": [{"line": ln, "p": _rnd(chance_over(con, res, stat, ln), 3)}
                       for ln in lines],
         }
     return out

@@ -89,13 +89,13 @@ def test_the_scheduled_venue_is_used(con, fitted, monkeypatch, ha, expected):
 def test_the_opponent_moves_points_and_rebounds_only(con, monkeypatch):
     _games(con, [2] * 15)
     _on_the_schedule(con, monkeypatch, "H")
-    monkeypatch.setattr(service.opponent, "upcoming", lambda *a: 2.0)
+    monkeypatch.setattr(service.opponent, "upcoming", lambda con, stat, asks, *k: {pid: 2.0 for pid, _, _ in asks})
     stats = service.next_game(PID)["stats"]
     assert [stats[s]["proj"] for s in ("pts", "reb", "ast", "fg3m")] == [27.0, 7.0, 6.0, 2.0]
 
 
-@pytest.mark.parametrize("stat", ["reb", "ast"])
-def test_rebounds_and_assists_use_the_real_misses(con, fitted, stat):
+@pytest.mark.parametrize("stat", ["pts", "reb", "ast"])
+def test_the_odds_use_the_real_misses(con, fitted, stat):
     fitted["emp"][stat][-1] = np.full(service.EMP_MIN, -10.0)
     _games(con, [2] * 15)
     assert {line["p"] for line in service.next_game(PID)["stats"][stat]["lines"]} == {0.0}
@@ -113,5 +113,5 @@ def test_a_defense_that_has_given_up_more_than_expected_pushes_up(con):
             game(pid, pid * 100 + d, f"2026-01-{d:02d}", "NYK", 10)
         game(pid, pid * 100 + 10, "2026-01-10", "BOS", 20)
     con.commit()
-    assert service.opponent.upcoming(con, "pts", 21, None, "BOS", 1, 1) > 0
-    assert service.opponent.upcoming(con, "pts", 21, 4, "BOS", 1, 1) > 0  # with an archetype
+    assert service.opponent.upcoming(con, "pts", [(21, None, "BOS")], 1, 1)[21] > 0
+    assert service.opponent.upcoming(con, "pts", [(21, 4, "BOS")], 1, 1)[21] > 0  # with an archetype

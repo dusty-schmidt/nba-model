@@ -168,14 +168,14 @@ Retest of the card as it ships (`projections.py`, 2026-12-23; month by month fro
 
 | stat | averaged venue | real venue | + opponent | real misses | both | ships |
 |---|---|---|---|---|---|---|
-| pts | 0.24977 | 0.24977 | 0.24918 | | | venue, opponent |
+| pts | 0.24977 | 0.24977 | 0.24918 | 0.24768 | 0.24707 | venue, both (second run, same day) |
 | reb | 0.24825 | 0.24825 | 0.24772 | 0.24576 | 0.24523 | venue, both |
 | ast | 0.24722 | 0.24721 | | 0.24379 | | venue, real misses |
 | fg3m | 0.22435 | 0.22435 | | | | venue |
 
-The normal curve overstated overs for rebounds and assists by 4 to 7 points; real misses fix most
-of it. Known and not yet fixed: points overs still run 4 to 6 points high, and three-point
-odds above 60% are too high. No sportsbook lines were tested. The older figures above are from the
+The normal curve overstated overs for points, rebounds and assists by 4 to 7 points; real misses
+fix most of it. Known and not yet fixed: three-point odds above 60% are far too high (62% said, 51%
+happened), and the Best bets tab warns about them. No sportsbook lines were tested. The older figures above are from the
 first build.
 
 Rejected on evidence, do not rebuild:

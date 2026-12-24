@@ -53,6 +53,25 @@ CREATE TABLE IF NOT EXISTS schedule (
     home TEXT NOT NULL,
     away TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS prop_fetches (
+    fetched_at TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    games INTEGER NOT NULL,
+    credits_left INTEGER
+);
+CREATE TABLE IF NOT EXISTS prop_lines (
+    fetched_at TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    commence TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL,
+    player TEXT NOT NULL,
+    line REAL NOT NULL,
+    over_price INTEGER,
+    under_price INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_prop_lines ON prop_lines(stat, fetched_at);
 """
 
 
