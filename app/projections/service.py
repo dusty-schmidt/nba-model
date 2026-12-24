@@ -8,7 +8,8 @@ Implements the strategy validated walk-forward in research/projections.py:
   spread  the player's own residual sd against the rolling mean,
           shrunk toward their archetype's pooled residual sd
           (K=25 pseudo-games)
-  tails   empirical residual distribution, used for the discrete stat
+  tails   empirical residual distribution for reb, ast and fg3m; normal for pts
+  next    venue from the schedule; opponent x archetype effect on pts and reb
 
 Models train once over all available history and are cached in
 process. Live projection may use full history; only the backtest has
@@ -24,6 +25,8 @@ import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
 
 from app import store
+from app.matchups import service as matchups
+from app.projections import opponent
 
 ND = NormalDist()
 WINDOW = 20
@@ -31,6 +34,9 @@ MIN_PRIOR = 10
 K_SD = 25.0
 EPS = 1e-3
 EMP_MIN = 200
+# Each of these passed research/projections.py for these stats.
+OPPONENT_K = {"pts": (200, 400), "reb": (800, 200)}  # (k_opp, k_arch) from research/opptest.py
+EMPIRICAL = ("reb", "ast")
 STATS = ("pts", "reb", "ast", "fg3m")
 LEARNED = {"pts": True, "reb": True, "ast": True, "fg3m": False}
 
@@ -77,54 +83,79 @@ def _load(con):
     return per
 
 
+def fit(per):
+    """Boosters and pooled residual statistics from {player: games, oldest first}."""
+    out = {"models": {}, "arch_sd": {}, "emp": {}, "player_resid": {}}
+    for stat in STATS:
+        X, y = [], []
+        sq = collections.defaultdict(float)
+        n = collections.defaultdict(int)
+        emp = collections.defaultdict(list)
+        for pid, games in per.items():
+            hist = []
+            resid = []
+            for g in games:
+                if len(hist) >= MIN_PRIOR:
+                    feats, roll20 = _features(hist, stat, g["arch"], g["home"])
+                    r = g[stat] - roll20
+                    X.append(feats)
+                    y.append(r)
+                    sq[g["arch"]] += r * r
+                    n[g["arch"]] += 1
+                    emp[g["arch"]].append(r)
+                    resid.append(r)
+                hist.append(g)
+            if len(resid) >= 5:
+                out["player_resid"][(pid, stat)] = resid[-400:]
+        if LEARNED[stat] and len(X) >= 1000:
+            model = HistGradientBoostingRegressor(
+                max_iter=150, learning_rate=0.06, max_depth=4,
+                min_samples_leaf=40, random_state=42)
+            model.fit(np.array(X, dtype=float), np.array(y, dtype=float))
+            out["models"][stat] = model
+        out["arch_sd"][stat] = {a: float(np.sqrt(sq[a] / n[a])) for a in n if n[a] >= 20}
+        out["emp"][stat] = {a: np.sort(np.array(v, dtype=float))
+                            for a, v in emp.items() if len(v) >= EMP_MIN}
+    return out
+
+
 def train(con):
-    """Fit boosters and pool residual statistics once, then cache."""
+    """Fit once over all history, then cache."""
     with _lock:
-        if _cache.get("ready"):
-            return _cache
-        per = _load(con)
-        out = {"models": {}, "arch_sd": {}, "emp": {},
-               "pooled": {}, "player_resid": {}}
-        for stat in STATS:
-            X, y, base_rows = [], [], []
-            sq = collections.defaultdict(float)
-            n = collections.defaultdict(int)
-            emp = collections.defaultdict(list)
-            for pid, games in per.items():
-                hist = []
-                resid = []
-                for g in games:
-                    if len(hist) >= MIN_PRIOR:
-                        feats, roll20 = _features(
-                            hist, stat, g["arch"], g["home"])
-                        X.append(feats)
-                        y.append(g[stat] - roll20)
-                        base_rows.append(roll20)
-                        r = g[stat] - roll20
-                        sq[g["arch"]] += r * r
-                        n[g["arch"]] += 1
-                        if len(emp[g["arch"]]) < 4000:
-                            emp[g["arch"]].append(r)
-                        resid.append(r)
-                    hist.append(g)
-                if len(resid) >= 5:
-                    out["player_resid"][(pid, stat)] = resid[-400:]
-            if LEARNED[stat] and len(X) >= 1000:
-                model = HistGradientBoostingRegressor(
-                    max_iter=150, learning_rate=0.06, max_depth=4,
-                    min_samples_leaf=40, random_state=42)
-                model.fit(np.array(X, dtype=float), np.array(y, dtype=float))
-                out["models"][stat] = model
-            out["pooled"][stat] = {a: float(np.sqrt(sq[a] / n[a]))
-                                   for a in n if n[a] >= 20}
-            out["arch_sd"][stat] = {a: float(np.sqrt(sq[a] / n[a]))
-                                     for a in n if n[a] >= 20}
-            out["emp"][stat] = {a: np.sort(np.array(v, dtype=float))
-                                for a, v in emp.items() if len(v) >= EMP_MIN}
-        _cache.clear()
-        _cache.update(out)
-        _cache["ready"] = True
+        if not _cache.get("ready"):
+            _cache.clear()
+            _cache.update(fit(_load(con)))
+            _cache["ready"] = True
         return _cache
+
+
+def estimate(c, stat, items):
+    """[(mean, spread)] for items of (player, games so far, archetype, home). Home None means
+    the venue is unknown: average home and away."""
+    rows, bases = [], []
+    for _, history, arch, home in items:
+        for venue in ((False, True) if home is None else (home, home)):
+            feats, roll20 = _features(history, stat, arch, venue)
+            rows.append(feats)
+        bases.append(roll20)
+    if stat in c["models"] and rows:
+        learned = c["models"][stat].predict(np.array(rows, dtype=float)).reshape(-1, 2).mean(1)
+    else:
+        learned = np.zeros(len(items))
+    out = []
+    for (pid, _, arch, _), base, extra in zip(items, bases, learned):
+        arch_sd = c["arch_sd"][stat].get(arch)
+        if arch_sd is None and c["arch_sd"][stat]:
+            arch_sd = float(np.median(list(c["arch_sd"][stat].values())))
+        arch_sd = arch_sd or 1.0
+        resid = c["player_resid"].get((pid, stat))
+        if resid and len(resid) >= 5:
+            w = len(resid) / (len(resid) + K_SD)
+            sd = float(np.sqrt(w * float(np.var(resid, ddof=1)) + (1.0 - w) * arch_sd * arch_sd))
+        else:
+            sd = arch_sd
+        out.append((float(base + extra), sd))
+    return out
 
 
 def resolve(con, name):
@@ -158,34 +189,24 @@ def resolve(con, name):
 
 
 def project(con, pid):
-    """Next-game projection and spread for one player."""
+    """Next-game projection and spread for one player. With a game on the schedule it uses that
+    venue and opponent; without one it averages home and away."""
     c = train(con)
     history = _load(con).get(pid) or []
     if len(history) < MIN_PRIOR + 1:
         return None
     arch = history[-1]["arch"]
-    out = {"pid": pid, "arch": arch, "games": len(history), "stats": {}}
+    team, _ = matchups.current_team(con, pid)
+    upcoming = matchups.next_game(con, team) if team else None
+    home = upcoming["ha"] == "H" if upcoming else None
+    out = {"pid": pid, "arch": arch, "games": len(history), "next": upcoming, "stats": {}}
     for stat in STATS:
-        # The card does not look up the next venue, so it averages home and away.
-        away, roll20 = _features(history, stat, arch, False)
-        home, _ = _features(history, stat, arch, True)
-        if stat in c["models"]:
-            proj = roll20 + float(np.mean(c["models"][stat].predict(
-                np.array([away, home], dtype=float))))
-        else:
-            proj = roll20
-        arch_sd = c["arch_sd"][stat].get(arch)
-        if arch_sd is None and c["arch_sd"][stat]:
-            arch_sd = float(np.median(list(c["arch_sd"][stat].values())))
-        arch_sd = arch_sd or 1.0
-        resid = c["player_resid"].get((pid, stat))
-        if resid and len(resid) >= 5:
-            w = len(resid) / (len(resid) + K_SD)
-            own = float(np.var(resid, ddof=1))
-            sd = float(np.sqrt(w * own + (1.0 - w) * arch_sd * arch_sd))
-        else:
-            sd = arch_sd
-        out["stats"][stat] = {"proj": proj, "sd": sd}
+        (proj, sd), = estimate(c, stat, [(pid, history, arch, home)])
+        shift = 0.0
+        if upcoming and stat in OPPONENT_K:
+            shift = opponent.upcoming(con, stat, pid, None if arch == -1 else arch,
+                                      upcoming["opp"], *OPPONENT_K[stat])
+        out["stats"][stat] = {"proj": proj + shift, "sd": sd, "shift": shift}
     return out
 
 
@@ -209,15 +230,16 @@ def next_game(pid):
     if res is None:
         return None
     out = {"pid": pid, "name": name[0] if name else str(pid),
-           "arch": res["arch"], "games": res["games"], "stats": {}}
+           "arch": res["arch"], "games": res["games"], "next": res["next"], "stats": {}}
     for stat, d in res["stats"].items():
         mu, sd = d["proj"], d["sd"]
         center = round(mu * 2) / 2.0
         lines = [round(center + off * 0.5, 1) for off in (-2, -1, 0, 1, 2)]
-        # The stats with no learned mean are read from their archetype's real misses.
-        emp = None if LEARNED[stat] else train(con)["emp"][stat].get(res["arch"])
+        # Some stats are lopsided, so a normal curve misleads: use the archetype's real misses.
+        real = stat in EMPIRICAL or not LEARNED[stat]
+        emp = train(con)["emp"][stat].get(res["arch"]) if real else None
         out["stats"][stat] = {
-            "proj": _rnd(mu, 2), "sd": _rnd(sd, 2),
+            "proj": _rnd(mu, 2), "sd": _rnd(sd, 2), "opp_shift": _rnd(d["shift"], 2),
             # Stats are whole numbers: "over 25" means 26 or more, so read it at 25.5.
             "lines": [{"line": ln, "p": _rnd(p_over(mu, sd, math.floor(ln) + 0.5, emp), 3)}
                       for ln in lines],

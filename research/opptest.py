@@ -18,49 +18,12 @@ import collections
 import numpy as np
 
 from app import store
+from app.projections.opponent import games as load
+from app.projections.opponent import walk
 
-WINDOW = 20
-MIN_PRIOR = 5
 STATS = ("pts", "reb", "ast", "fg3m")
 GRID = (50, 100, 200, 400, 800)
 TUNE_SEASON = 2025
-
-
-def walk(rows, k_opp, k_arch):
-    """rows: (player, archetype or None, opponent, season, date, value). Returns
-    (season, date, base, opp, arch, actual) for each archetyped game with enough history."""
-    by_date = collections.defaultdict(list)
-    for row in rows:
-        by_date[row[4]].append(row)
-    history = collections.defaultdict(list)
-    total = collections.defaultdict(lambda: [0.0, 0])  # key -> [sum of residuals, games]
-
-    def effect(key, league_key, k, toward):
-        (s, n), (ls, ln) = total[key], total[league_key]
-        drift = ls / ln if ln else 0.0
-        return (s - n * drift + k * toward) / (n + k)
-
-    out = []
-    for date in sorted(by_date):
-        seen = []
-        for pid, arch, opp, season, _, value in by_date[date]:
-            past = history[pid]
-            if len(past) >= MIN_PRIOR:
-                base = float(np.mean(past[-WINDOW:]))
-                o = effect((season, opp), season, k_opp, 0.0)
-                if arch is not None:
-                    a = effect((season, opp, arch), (season, "arch", arch), k_arch, o)
-                    out.append((season, date, base, base + o, base + a, float(value)))
-                seen.append((season, opp, arch, value - base))
-            past.append(float(value))
-        for season, opp, arch, resid in seen:  # only now does this date count
-            keys = [season, (season, opp)]
-            if arch is not None:
-                keys += [(season, "arch", arch), (season, opp, arch)]
-            for key in keys:
-                total[key][0] += resid
-                total[key][1] += 1
-    return out
 
 
 def interval(dates, gain, draws=2000):
@@ -73,14 +36,6 @@ def interval(dates, gain, draws=2000):
     counts = np.array([v[1] for v in per.values()])
     pick = np.random.default_rng(42).integers(0, len(sums), (draws, len(sums)))
     return np.percentile(sums[pick].sum(1) / counts[pick].sum(1), [2.5, 97.5])
-
-
-def load(con, stat):
-    return con.execute(f"""
-        select l.espn_id, a.arch, l.opponent, l.season, substr(l.game_date, 1, 10), l.{stat}
-        from game_logs l left join player_archetypes a on a.espn_id = l.espn_id
-        where l.source='official' and l.minutes > 0 and l.{stat} is not null
-        order by 5, l.game_id, l.espn_id""").fetchall()
 
 
 def score(rows):

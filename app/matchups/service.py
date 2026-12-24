@@ -4,7 +4,7 @@ For every game against the opponent, the player's number is set beside their own
 rest of that season's games. That takes out who happened to play the team. The player being
 looked at is left out of every figure. Only games of 10+ minutes count, from players with at
 least 5 other games. research/opptest.py measured how much this predicts: very little, and only
-for points and rebounds, so it is context and is not in the odds.
+for points and rebounds. The projection card applies that small effect; this view is the detail.
 """
 import collections
 from datetime import datetime

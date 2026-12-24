@@ -1,225 +1,113 @@
-"""Combined projection engine: learned mean + per-player variance.
+"""Walk-forward test of the projection card as it ships: it calls the service's own code.
 
-Each half was validated separately: HistGradientBoosting on prior-game
-features beats roll20 by about 1% MAE, and a player's own shrunk
-variance calibrates better than a global sd. This checks they stack.
+For each month from 2025-26 on, the model is fitted on earlier months only and then asked for
+P(over) on every game of that month by a player averaging 20+ minutes. The line is the half
+point by the card's venue-averaged projection (the store has no sportsbook lines, so this says
+whether the percentages are honest, not whether they beat a book).
 
-Walk-forward by month. For each month the mean model trains only on
-prior months and the variance tracker holds only prior surprises.
-The empirical distribution is kept per archetype for discrete stats,
-where a normal is the wrong shape.
+Variants, and the rules set before the 2026-12-23 run:
+  averaged   venue unknown: home and away averaged (what was live)
+  venue      the real venue. Ships unless it is measurably worse than `averaged`
+  opponent   venue + the opponent x archetype effect (points and rebounds)
+  empirical  venue + the archetype's real misses instead of a normal curve (rebounds, assists)
+  both       opponent and empirical together
+`opponent` and `empirical` ship for a stat only if their Brier score beats `venue` and the 95%
+interval of the gain (resampling dates) excludes zero. Run once; no other variants.
 """
 import collections
-from statistics import NormalDist
+import math
 
 import numpy as np
-from sklearn.ensemble import HistGradientBoostingRegressor
 
 from app import store
+from app.projections import service
+from app.projections.opponent import games, walk
+from research.opptest import interval
 
-STATS = ("pts", "reb", "ast", "fg3m")
-# The learned mean beat roll20 on pts/reb/ast but LOST on fg3m: threes are
-# sparse and discrete, so the gradient booster fits shot noise. Keep the
-# plain rolling mean for those and let the variance layer do the work.
-LEARNED_MEAN = {"pts": True, "reb": True, "ast": True, "fg3m": False}
-WINDOW = 20
-MIN_PRIOR = 10
-MIN_VAR = 5
-K_SD = 25.0
-Z_LINES = (-1.0, -0.5, 0.0, 0.5, 1.0)
-EPS = 1e-3
-MAX_EMP = 1500
-ND = NormalDist()
+OPPONENT_K, EMPIRICAL = service.OPPONENT_K, service.EMPIRICAL
+FIRST = "2025-10"
+MIN_AVG_MINUTES = 20
 
 
-class Tracker:
-    """Online surprise statistics, strictly prior games only."""
-
-    def __init__(self):
-        self.pooled_sq = 0.0
-        self.pooled_n = 0
-        self.arch_sq = collections.defaultdict(float)
-        self.arch_n = collections.defaultdict(int)
-        self.emp = collections.defaultdict(list)
-
-    def add(self, arch, resid):
-        self.pooled_sq += resid * resid
-        self.pooled_n += 1
-        self.arch_sq[arch] += resid * resid
-        self.arch_n[arch] += 1
-        if len(self.emp[arch]) < MAX_EMP:
-            self.emp[arch].append(resid)
-
-    def global_sd(self):
-        if not self.pooled_n:
-            return None
-        return float(np.sqrt(self.pooled_sq / self.pooled_n))
-
-    def arch_sd(self, arch):
-        if self.arch_n[arch] < 20:
-            return self.global_sd()
-        return float(np.sqrt(self.arch_sq[arch] / self.arch_n[arch]))
-
-    def empirical(self, arch):
-        if len(self.emp[arch]) < 60:
-            return None
-        return np.sort(np.array(self.emp[arch], dtype=float))
-
-
-def load():
-    con = store.connect()
-    rows = con.execute("""
-        select l.espn_id, a.arch, l.game_date, l.home_away,
-               l.minutes, l.pts, l.reb, l.ast, l.fg3m
-        from game_logs l
-        join player_archetypes a on a.espn_id = l.espn_id
-        where l.source='official' and l.minutes>0
-          and l.season in (2025, 2026)
-        order by l.espn_id, l.game_date
-    """).fetchall()
-    per = collections.defaultdict(list)
-    for pid, arch, date, ha, mins, pts, reb, ast, fg3m in rows:
-        per[pid].append({
-            "arch": arch,
-            "month": date[:7],
-            "ha": ha,
-            "mins": float(mins or 0.0),
-            "pts": float(pts or 0.0),
-            "reb": float(reb or 0.0),
-            "ast": float(ast or 0.0),
-            "fg3m": float(fg3m or 0.0),
-        })
-    return per
+def predictions(con):
+    """{stat: {variant: [(date, p_over, went_over)]}}"""
+    per = service._load(con)
+    effects = {}
+    for stat, (k_opp, k_arch) in OPPONENT_K.items():
+        effects[stat] = {}
+        walk(games(con, stat), k_opp, k_arch, effects[stat])
+    months = sorted({g["date"][:7] for games in per.values() for g in games
+                     if g["date"][:7] >= FIRST})
+    out = {s: collections.defaultdict(list) for s in service.STATS}
+    for month in months:
+        cache = service.fit({p: [g for g in games if g["date"] < month]
+                             for p, games in per.items()})
+        items, actual = [], []
+        for pid, games in per.items():
+            for i, g in enumerate(games):
+                if i < service.MIN_PRIOR or g["date"][:7] != month:
+                    continue
+                if np.mean([h["mins"] for h in games[max(0, i - service.WINDOW):i]]) \
+                        < MIN_AVG_MINUTES:
+                    continue
+                items.append((pid, games[:i], g["arch"], g["home"]))
+                actual.append(g)
+        for stat in service.STATS:
+            averaged = service.estimate(cache, stat, [(p, h, a, None) for p, h, a, _ in items])
+            venue = service.estimate(cache, stat, items)
+            learned = service.LEARNED[stat]
+            for (pid, _, arch, _), g, (mu0, _), (mu, sd) in zip(items, actual, averaged, venue):
+                line = math.floor(mu0) + 0.5
+                misses = cache["emp"][stat].get(arch)
+                usual = None if learned else misses  # what the card does today
+                date = g["date"][:10]
+                shift = effects.get(stat, {}).get((pid, date), 0.0)
+                variants = {"averaged": (mu0, usual), "venue": (mu, usual)}
+                if stat in OPPONENT_K:
+                    variants["opponent"] = (mu + shift, usual)
+                if stat in EMPIRICAL:
+                    variants["empirical"] = (mu, misses)
+                    if stat in OPPONENT_K:
+                        variants["both"] = (mu + shift, misses)
+                for name, (mean, emp) in variants.items():
+                    out[stat][name].append(
+                        (date, service.p_over(mean, sd, line, emp), g[stat] > line))
+        print(f"  {month}: {len(items)} games", flush=True)
+    return out
 
 
-def features(hist, g, stat):
-    values = np.array([h[stat] for h in hist[-WINDOW:]], dtype=float)
-    mins = np.array([h["mins"] for h in hist[-WINDOW:]], dtype=float)
-    roll20 = float(values.mean())
-    roll10 = float(values[-10:].mean())
-    roll5 = float(values[-5:].mean())
-    sd20 = float(values.std(ddof=1)) if len(values) > 2 else 0.0
-    feats = [
-        roll20, roll10, roll5, sd20, roll5 - roll20,
-        float(mins.mean()), float(mins[-5:].mean()), float(mins[-1]),
-        float(g["ha"] == "H"), float(g["arch"]),
-    ]
-    return feats, roll20
+def brier(rows):
+    return np.array([(p - went) ** 2 for _, p, went in rows])
 
 
-def build_rows(per, stat):
-    rows = []
-    for pid, games in per.items():
-        hist = []
-        resid = []
-        for g in games:
-            if len(hist) >= MIN_PRIOR:
-                feats, base = features(hist, g, stat)
-                pvar = float(np.var(resid, ddof=1)) if len(resid) >= MIN_VAR else None
-                rows.append({
-                    "month": g["month"],
-                    "f": feats,
-                    "base": base,
-                    "act": g[stat],
-                    "arch": g["arch"],
-                    "pvar": pvar,
-                    "nres": len(resid),
-                })
-            hist.append(g)
-            if len(hist) > MIN_PRIOR:
-                prior = np.array([h[stat] for h in hist[-1 - WINDOW:-1]], dtype=float)
-                resid.append(g[stat] - float(prior.mean()))
-    rows.sort(key=lambda r: r["month"])
-    return rows
+def log_loss(rows):
+    p = np.clip([r[1] for r in rows], 1e-3, 1 - 1e-3)
+    went = np.array([r[2] for r in rows], dtype=float)
+    return float(-(went * np.log(p) + (1 - went) * np.log(1 - p)).mean())
 
 
-def pnorm(mu, sd, line):
-    if not sd or sd <= 0:
-        return 0.5
-    return 1.0 - ND.cdf((line - mu) / sd)
-
-
-def evaluate(per, stat):
-    rows = build_rows(per, stat)
-    months = sorted({r["month"] for r in rows})
-    trk = Tracker()
-    models = ("roll20+global", "roll20+player", "learned+player", "learned+emp")
-    brier = {k: 0.0 for k in models}
-    lloss = {k: 0.0 for k in models}
-    counted = 0
-
-    for month in months[3:]:
-        train = [r for r in rows if r["month"] < month]
-        test = [r for r in rows if r["month"] == month]
-        learned = None
-        if LEARNED_MEAN[stat] and len(train) >= 3000 and len(test) >= 50:
-            X = np.array([r["f"] for r in train], dtype=float)
-            y = np.array([r["act"] - r["base"] for r in train], dtype=float)
-            model = HistGradientBoostingRegressor(
-                max_iter=150, learning_rate=0.06, max_depth=4,
-                min_samples_leaf=40, random_state=42)
-            model.fit(X, y)
-            Xt = np.array([r["f"] for r in test], dtype=float)
-            learned = np.array([r["base"] for r in test], dtype=float) + model.predict(Xt)
-
-        for i, r in enumerate(test):
-            gsd = trk.global_sd()
-            asd = trk.arch_sd(r["arch"])
-            if r["pvar"] is not None and asd:
-                w = r["nres"] / (r["nres"] + K_SD)
-                psd = float(np.sqrt(w * r["pvar"] + (1.0 - w) * asd * asd))
-            else:
-                psd = asd
-            emp = trk.empirical(r["arch"])
-            mu_learn = learned[i] if learned is not None else r["base"]
-
-            if gsd and gsd > 0:
-                for z in Z_LINES:
-                    line = r["base"] + z * gsd
-                    outcome = 1.0 if r["act"] > line else 0.0
-                    probs = {
-                        "roll20+global": pnorm(r["base"], gsd, line),
-                        "roll20+player": pnorm(r["base"], psd, line),
-                        "learned+player": pnorm(mu_learn, psd, line),
-                        "learned+emp": (
-                            float((emp > (line - mu_learn)).mean())
-                            if emp is not None else pnorm(mu_learn, psd, line)),
-                    }
-                    for key, p in probs.items():
-                        p = min(max(p, EPS), 1.0 - EPS)
-                        brier[key] += (p - outcome) ** 2
-                        lloss[key] -= (outcome * np.log(p) + (1.0 - outcome) * np.log(1.0 - p))
-                    counted += 1
-
-        for r in test:
-            trk.add(r["arch"], r["act"] - r["base"])
-
-    if not counted:
-        return None
-    return (counted,
-            {k: brier[k] / counted for k in models},
-            {k: lloss[k] / counted for k in models})
+def calibration(rows):
+    """For each 5-point band of P(over): how often it actually went over."""
+    bands = collections.defaultdict(list)
+    for _, p, went in rows:
+        bands[min(max(int(p * 20), 4), 14)].append((p, went))
+    return [(np.mean([p for p, _ in b]), np.mean([w for _, w in b]), len(b))
+            for _, b in sorted(bands.items())]
 
 
 if __name__ == "__main__":
-    print("combined engine, walk-forward Brier (lower is better)")
-    print(f"{'stat':5} {'bets':>7} {'model':16} {'brier':>7} {'logloss':>8}")
-    totals = collections.defaultdict(lambda: [0.0, 0.0, 0])
-    per_all = load()
-    for stat in STATS:
-        out = evaluate(per_all, stat)
-        if out is None:
-            print(f"{stat:5} nothing evaluable")
-            continue
-        counted, brier, lloss = out
-        best = min(brier, key=brier.get)
-        for key in brier:
-            mark = " <best" if key == best else ""
-            print(f"{stat:5} {counted:7d} {key:16} {brier[key]:7.4f} {lloss[key]:8.4f}{mark}")
-            totals[key][0] += brier[key] * counted
-            totals[key][1] += lloss[key] * counted
-            totals[key][2] += counted
-    print()
-    print("pooled:")
-    for key, (bs, ls, c) in sorted(totals.items(), key=lambda kv: kv[1][0]):
-        print(f"  {key:16} brier {bs / c:.4f}  logloss {ls / c:.4f}  n={c}")
+    results = predictions(store.connect())
+    for stat, variants in results.items():
+        print(f"\n{stat}")
+        for name, rows in variants.items():
+            line = f"  {name:9} n={len(rows)} brier={brier(rows).mean():.5f} " \
+                   f"logloss={log_loss(rows):.5f}"
+            against = "averaged" if name == "venue" else "venue"
+            if name != "averaged":
+                gain = brier(variants[against]) - brier(rows)
+                low, high = interval([r[0] for r in rows], gain)
+                line += f" gain over {against} [{low:+.5f}, {high:+.5f}]"
+            print(line)
+        for name, rows in variants.items():
+            print(f"  calibration, {name} (said -> happened, games): " + "  ".join(
+                f"{said:.0%}->{happened:.0%} ({n})" for said, happened, n in calibration(rows)))

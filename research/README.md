@@ -149,10 +149,6 @@ Strategy is the walk-forward winner from `research/projections.py`:
 | spread | player's own residual sd, shrunk to archetype (K=25) | pooled Brier 0.1711 vs 0.1773 naive = 3.5% better calibration |
 | tails, fg3m | empirical archetype residual distribution | best in row: Brier 0.1638 |
 
-Changed 2026-12-23: the live card now uses the newest game, averages home and away (the store has
-no schedule), uses the empirical tails for fg3m as the table says, and reads "over 25" as 26 or
-more. The figures above are from the backtest and were not rerun.
-
 Matchups, retested 2026-12-23 (`opptest.py`, date by date; 26,359 games from 2025-26 on). This
 replaces the earlier rejection, whose test was not truly walk-forward. Mean absolute error:
 
@@ -164,7 +160,23 @@ replaces the earlier rejection, whose test was not truly walk-forward. Mean abso
 | fg3m | 0.9596 | 0.9603 | 0.9598 | no |
 
 The gain is real for points and rebounds but tiny (about 0.2%), so matchups are shown as context and
-are not in the odds.
+were first left out of the odds; the retest of the card below then added them for
+points and rebounds.
+
+Retest of the card as it ships (`projections.py`, 2026-12-23; month by month from 2025-26,
+22,006 games by players averaging 20+ minutes; Brier, lower is better; rules set beforehand):
+
+| stat | averaged venue | real venue | + opponent | real misses | both | ships |
+|---|---|---|---|---|---|---|
+| pts | 0.24977 | 0.24977 | 0.24918 | | | venue, opponent |
+| reb | 0.24825 | 0.24825 | 0.24772 | 0.24576 | 0.24523 | venue, both |
+| ast | 0.24722 | 0.24721 | | 0.24379 | | venue, real misses |
+| fg3m | 0.22435 | 0.22435 | | | | venue |
+
+The normal curve overstated overs for rebounds and assists by 4 to 7 points; real misses fix most
+of it. Known and not yet fixed: points overs still run 4 to 6 points high, and three-point
+odds above 60% are too high. No sportsbook lines were tested. The older figures above are from the
+first build.
 
 Rejected on evidence, do not rebuild:
 
