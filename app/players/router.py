@@ -22,8 +22,3 @@ def player(pid: int):
     if found is None:
         raise HTTPException(404, "unknown player")
     return found
-
-
-@router.get("/leaders")
-def leaders(season: int = 2026, stat: str = "pts", min_games: int = 3):
-    return service.leaders(season, stat, min_games)

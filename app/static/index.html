@@ -30,6 +30,21 @@ th{color:var(--tx2);text-align:right;font-weight:600;padding:6px 8px;border-bott
 td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 th:first-child,td:first-child{text-align:left}
 .scroll{overflow-x:auto}
+#v-players .controls select{flex:1;width:auto}
+.views{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.views button{flex:1;background:var(--card2);border:0;color:var(--tx2);padding:10px 4px;font:600 14px/1.2 inherit;font-family:inherit}
+.views button.on{background:var(--acc);color:#12100d}
+.tbox{overflow:auto;max-height:max(320px,calc(100dvh - 385px));border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.tbl{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums}
+.tbl th{position:sticky;top:0;background:var(--card2);z-index:1;padding:0}
+.tbl th button{background:0;border:0;color:inherit;font:inherit;padding:10px 8px;width:100%;text-align:inherit;cursor:pointer}
+.tbl th[aria-sort]{color:var(--acc)}
+.tbl th:first-child,.tbl td:first-child{position:sticky;left:0;border-right:1px solid var(--line);max-width:44vw;overflow:hidden;text-overflow:ellipsis}
+.tbl td:first-child{background:var(--card)}
+.tbl th:first-child{z-index:2}
+.tbl tbody tr{cursor:pointer}
+.tbl tbody tr:active td{background:var(--card2)}
+.dot{color:#4ade80;font-size:11px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px}
 .badge{display:inline-block;border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700}
@@ -51,17 +66,18 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
 <header><h1>NBA Model Lab</h1><div id="hdr-sub">loading…</div></header>
 <main>
 <section id="v-players">
-  <div class="card">
-    <div class="nm">League leaders</div>
+  <div id="t-main">
+    <input id="t-search" type="search" placeholder="Search players or teams…" autocomplete="off">
     <div class="controls">
-      <select id="ld-stat"><option value="pts">pts</option><option value="reb">reb</option><option value="ast">ast</option><option value="stl">stl</option><option value="blk">blk</option><option value="tov">tov</option><option value="fg3m">3pm</option><option value="minutes">min</option></select>
-      <select id="ld-season"></select>
-      <button id="ld-btn" class="btn alt">load</button>
+      <select id="t-night" aria-label="who to show"><option value="">All players</option></select>
+      <select id="t-season" aria-label="season"></select>
+      <select id="t-stat" aria-label="stat" class="hidden"><option value="pts">points</option><option value="reb">rebounds</option><option value="ast">assists</option><option value="fg3m">threes</option></select>
     </div>
-    <div id="ldlist" class="list"></div>
+    <div id="t-views" class="views"><button data-v="avg">Averages</button><button data-v="per36">Per minute</button><button data-v="lines">Lines</button></div>
+    <div id="t-info" class="sub" style="margin:8px 2px">loading…</div>
+    <div id="t-box" class="tbox"><table class="tbl"><thead></thead><tbody></tbody></table></div>
+    <div id="t-note" class="note"></div>
   </div>
-  <input id="psearch" type="search" placeholder="Search players…" autocomplete="off">
-  <div id="plist" class="list"></div>
   <div id="pdetail"></div>
 </section>
 <section id="v-hits" class="hidden">
@@ -148,29 +164,82 @@ const PAL=["#f97316","#38bdf8","#4ade80","#f472b6","#a78bfa","#facc15","#fb7185"
 const STATS=["minutes","pts","reb","ast","stl","blk","tov","fg3m"];
 let ARCH_LOADED=false;
 async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets')loadBets()}
+function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets')loadBets();if(v==='players'&&T.season)loadNight()}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function spark(vals){if(!vals.length)return'';const w=Math.max(vals.length*12,120),h=64,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const pts=vals.map((v,i)=>((i*(w/((vals.length-1)||1))).toFixed(1))+','+((h-8-((v-mn)/rg)*(h-16)).toFixed(1))).join(' ');return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#f97316" stroke-width="2.5"/></svg><div class="note">last '+vals.length+' games, pts · min '+mn+' · max '+mx+'</div>'}
 let deb;
-$('#psearch').oninput=e=>{clearTimeout(deb);deb=setTimeout(()=>searchP(e.target.value.trim(),'plist'),250)};
 $('#pjsearch').oninput=e=>{clearTimeout(deb);deb=setTimeout(()=>searchP(e.target.value.trim(),'pjlist'),250)};
 async function searchP(q,el){if(!q){$('#'+el).innerHTML='';return}const rows=await api('/api/players?q='+encodeURIComponent(q));$('#'+el).innerHTML=rows.map(r=>'<div class="row" data-id="'+r.espn_id+'"><div><div class="nm">'+r.name+'</div><div class="sub">'+r.g+' games in store</div></div><div class="sub">'+r.ppg+' ppg</div></div>').join('')||'<div class="sub" style="padding:12px">no matches</div>'}
-$('#plist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#plist').innerHTML='';$('#psearch').value='';showPlayer(r.dataset.id)}};
 $('#pjlist').onclick=e=>{const r=e.target.closest('.row');if(r){$('#pjlist').innerHTML='';$('#pjsearch').value='';projectPlayer(r.dataset.id)}};
- let ldLoaded=false;
- async function loadLeaders(){const s=await api('/api/state');if(!ldLoaded){$('#ld-season').innerHTML=s.seasons.map(x=>'<option>'+x+'</option>').join('');$('#ld-season').value=s.seasons[s.seasons.length-1];ldLoaded=true}
- const sel=$('#ld-stat');const r=await api('/api/leaders?stat='+sel.value+'&season='+$('#ld-season').value);const lbl=sel.selectedOptions[0].text;
- $('#ldlist').innerHTML=r.rows.map((x,i)=>'<div class="row" data-id="'+x.espn_id+'"><div><div class="nm">'+(i+1)+'. '+x.name+'</div><div class="sub">'+x.g+' g · '+x.min+' min/g</div></div><div class="sub">'+x.v+' '+lbl+'</div></div>').join('')||'<div class="sub" style="padding:12px">no rows</div>'}
- $('#ld-btn').onclick=()=>loadLeaders();
- $('#ldlist').onclick=e=>{const r=e.target.closest('.row');if(r)showPlayer(r.dataset.id)};
-async function showPlayer(id){const d=await api('/api/player/'+id);$('#pdetail').innerHTML=renderPlayer(d,true);$('#pdetail').scrollIntoView({behavior:'smooth'})}
+// The players table. A view is a list of columns: [heading, value to sort by, how to show it (optional)].
+const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Value',-1]},season:null,night:null};
+const flat=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const one=v=>v.toFixed(1),pct=v=>Math.round(100*v)+'%';
+const BOX=[['Pts','pts'],['Reb','reb'],['Ast','ast'],['3pm','fg3m'],['Stl','stl'],['Blk','blk'],['TO','tov']];
+const box=k=>BOX.map(([h,s])=>[h,r=>r[k]&&r[k][s],one]);
+const COLS={
+ avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
+ per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
+ lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
+  ['Value',r=>r.bet&&r.bet.gap,(v,r)=>'<b class="'+(v>=0.03?'over':'sub')+'">'+(v>0?'+':'')+(100*v).toFixed(1)+'</b>'+(r.bet.notes.length?' <span style="color:#facc15">⚠</span>':'')],
+  ['Pick',r=>r.bet&&r.bet.side,(v,r)=>v+' '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
+  ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
+const NAME=['Player',r=>flat(r.name)];
+const seasonName=y=>(y-1)+'-'+String(y).slice(2);
+const nightName=n=>new Date(n+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'});
+const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
+let tseq=0,nseq=0;
+async function loadSeason(){const seq=++tseq,y=$('#t-season').value;const d=await api('/api/table'+(y?'?season='+y:''));if(seq!==tseq)return;T.season=d;
+ $('#t-season').innerHTML=d.seasons.slice().reverse().map(x=>'<option value="'+x+'"'+(x===d.season?' selected':'')+'>'+seasonName(x)+'</option>').join('');drawTable()}
+async function loadNight(){const seq=++nseq,n=$('#t-night').value;
+ try{const d=await api('/api/table/night'+(n?'?night='+n:''));if(seq!==nseq)return;T.night=d;T.nightError=null;
+  $('#t-night').innerHTML='<option value="">All players</option>'+d.nights.map(x=>'<option value="'+x+'"'+(x===n?' selected':'')+'>Playing '+nightName(x)+'</option>').join('')}
+ catch(e){if(seq!==nseq)return;T.night=null;T.nightError=e.message}
+ drawTable()}
+function tableRows(){const night=T.night,playing=new Map(night?night.players.map(p=>[p.pid,p]):[]);
+ if(T.view==='lines'){const best=new Map(),l=night&&night.lines[$('#t-stat').value];for(const b of l?l.bets:[])if(!best.has(b.pid))best.set(b.pid,b);
+  return [...playing.values()].map(p=>({...p,bet:best.get(p.pid)}))}
+ return T.season?T.season.rows.filter(r=>!$('#t-night').value||playing.has(r.pid)).map(r=>({...r,opp:$('#t-night').value?playing.get(r.pid).opp:null,ha:$('#t-night').value?playing.get(r.pid).ha:null})):[]}
+function tableInfo(shown,few){const n=T.night;
+ if(T.view!=='lines')return shown+' players'+(few?' · '+few+' who rarely play are hidden':'');
+ if(!n)return T.nightError||'working out the projections…';
+ if(!n.night)return 'No upcoming games on the schedule.';
+ const l=n.lines[$('#t-stat').value],what=$('#t-stat').selectedOptions[0].text;
+ return nightName(n.night)+' · '+(l.as_of?l.bets.length+' '+what+' lines, from '+when(l.as_of)+(l.unrated.length?' · '+l.unrated.length+' not rated, see Best bets':''):'no '+what+' lines yet; Best bets can get them')+(l.bets.length&&!l.injuries_as_of?' · no current injury list, so absences are not counted':'')}
+function drawTable(){const lines=T.view==='lines',cols=[NAME,...COLS[T.view]],[by,dir]=T.sort[T.view],q=flat($('#t-search').value.trim());
+ $('#t-stat').classList.toggle('hidden',!lines);$('#t-season').classList.toggle('hidden',lines);
+ document.querySelectorAll('#t-views button').forEach(b=>{b.classList.toggle('on',b.dataset.v===T.view);b.setAttribute('aria-pressed',b.dataset.v===T.view)});
+ let rows=tableRows(),few=0;
+ if(q)rows=rows.filter(r=>flat(r.name).includes(q)||flat(r.team||'')===q);
+ else if(!lines){const all=rows.length;rows=rows.filter(r=>r.g>=5&&r.min>=10);few=all-rows.length}
+ // Players without a figure in the sorted column go last, whichever way it is sorted.
+ const val=cols.find(c=>c[0]===by)[1],none=v=>v==null;
+ rows=rows.map(r=>[val(r),r]).sort(([a,x],[b,y])=>none(a)-none(b)||(none(a)?0:(a<b?-1:a>b?1:0)*dir)||(lines?(y.proj[$('#t-stat').value]||0)-(x.proj[$('#t-stat').value]||0):0)||(flat(x.name)<flat(y.name)?-1:1)).map(x=>x[1]);
+ $('#t-box thead').innerHTML='<tr>'+cols.map(([h])=>'<th'+(h===by?' aria-sort="'+(dir<0?'descending':'ascending')+'"':'')+'><button data-h="'+h+'">'+h+(h===by?(dir<0?' ▼':' ▲'):'')+'</button></th>').join('')+'</tr>';
+ $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td>'+(betsOn(r.pid).some(([,b])=>b.gap>=0.03)?'<span class="dot" title="has a line with value">●</span> ':'')+'<span class="nm">'+esc(r.name)+'</span>'+'<div class="sub">'+(r.team||'')+(r.opp?(r.ha==='H'?' vs ':' @ ')+r.opp:'')+(r.status?' · '+esc(r.status):'')+'</div></td>'
+  +cols.slice(1).map(([,get,show])=>{const v=get(r);return '<td>'+(v==null?'<span class="sub">–</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="sub">'+(T.season&&(T.night||!lines)?'no matches':'loading…')+'</td></tr>';
+ $('#t-info').textContent=tableInfo(rows.length,few);
+ $('#t-note').innerHTML=(T.night&&T.night.night?'<span class="dot">●</span> has a rebounds, assists, points or threes line on '+nightName(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'⚠ has a warning: tap the player to read it.':T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+(lines?'':'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.')}
+$('#t-box thead').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=b.dataset.h,[by,dir]=T.sort[T.view];T.sort[T.view]=[h,h===by?-dir:h==='Player'?1:-1];drawTable();$('#t-box').scrollTop=0;$('#t-box thead button[data-h="'+h+'"]').focus()};
+$('#t-box tbody').onclick=e=>{const r=e.target.closest('tr[data-id]');if(r)showPlayer(r.dataset.id)};
+$('#t-views').onclick=e=>{const b=e.target.closest('button');if(b){T.view=b.dataset.v;drawTable();$('#t-box').scrollTo(0,0)}};
+$('#t-search').oninput=()=>{clearTimeout(deb);deb=setTimeout(drawTable,150)};
+$('#t-season').onchange=()=>loadSeason().catch(e=>{$('#t-info').textContent=e.message});
+$('#t-stat').onchange=()=>drawTable();
+$('#t-night').onchange=()=>{T.night=null;drawTable();loadNight()};
+let tscroll=[0,0,0],pseq=0;
+function closePlayer(){pseq++;$('#pdetail').innerHTML='';$('#t-main').classList.remove('hidden');$('#t-box').scrollTo(tscroll[0],tscroll[1]);window.scrollTo(0,tscroll[2])}
+async function showPlayer(id){const seq=++pseq;try{const d=await api('/api/player/'+id);if(seq!==pseq)return;const b=$('#t-box');tscroll=[b.scrollLeft,b.scrollTop,window.scrollY];
+ const name={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes'},lines=betsOn(+id).map(([s,b])=>betCard(b,name[s])).join('');
+ $('#pdetail').innerHTML='<div class="back" onclick="closePlayer()">← back to the table</div>'+(lines?'<h3>lines · '+nightName(T.night.night)+'</h3>'+lines:'')+renderPlayer(d,true);$('#t-main').classList.add('hidden');window.scrollTo(0,0)}
+ catch(e){$('#t-info').textContent=e.message}}
 async function projectPlayer(id){const d=await api('/api/player/'+id);const p=await api('/api/prob/'+id).catch(()=>null);$('#pjdetail').innerHTML='<div class="card"><div class="back" onclick="document.getElementById(\'pjdetail\').innerHTML=\'\'">← clear</div><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>'+(p?probTable(p):'')+projTable(d)+'<div class="note">Tested month by month from 2025-26 on. The odds landed within about 2 points of what happened in nearly every range. Players listed as out are counted for points, rebounds and assists; limited minutes and late lineup news are not. Not yet tested against sportsbook lines.</div></div>'}
 function outLine(p){if(!p.next)return'';const w=t=>'<div class="sub" style="color:#facc15">⚠ '+esc(t)+'</div>';
  return (p.status?w(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?w('only '+p.joined+(p.joined===1?' game':' games')+' since changing teams: their role may differ'):'')
  +'<div class="sub">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+' · '+p.injuries_from+', '+at(p.injuries_as_of))+'</div>'}
 function probTable(p){let h='<h3>next game · over/under</h3>'+'<div class="sub">'+(p.next?p.next.date+' '+(p.next.ha==='H'?'vs ':'@ ')+p.next.opp:'no game on the schedule: home and away averaged, no opponent')+'</div>'+outLine(p);for(const s of ['pts','reb','ast','fg3m']){const st=p.stats[s];if(!st)continue;h+='<div style="margin:12px 0 4px;font-weight:700">'+s+' · proj '+st.proj+' ±'+st.sd+'</div>'+(st.opp_shift?'<div class="sub" style="margin-bottom:4px">includes '+(st.opp_shift>0?'+':'')+st.opp_shift+' for the opponent</div>':'')+(st.out_shift?'<div class="sub" style="margin-bottom:4px">includes '+(st.out_shift>0?'+':'')+st.out_shift+' for who is out and back</div>':'')+'<div class="chips">';for(const L of st.lines){h+='<span class="chip">'+L.line+' · '+(L.p*100).toFixed(0)+'%</span>'}h+='</div>'}return h}
 function projTable(d){const p=d.projection;if(!Object.keys(p).length)return'<div class="note">no games in store</div>';let h='<table><tr><th>stat</th><th>proj</th><th>±sd</th><th>n</th></tr>';for(const s of STATS){if(!p[s])continue;h+='<tr><td>'+s+'</td><td>'+p[s].mean+'</td><td>'+p[s].std+'</td><td>'+p[s].n+'</td></tr>'}return h+'</table>'}
-function renderPlayer(d,withProj){let h='<div class="back" onclick="document.getElementById(\'pdetail\').innerHTML=\'\'">← back to search</div><div class="card">';h+='<div style="display:flex;justify-content:space-between;align-items:center"><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>';if(d.arch!=null)h+='<span class="badge" style="background:'+PAL[d.arch%12]+'30;color:'+PAL[d.arch%12]+'">arch '+d.arch+'</span>';h+='</div>';
+function renderPlayer(d,withProj){let h='<div class="card">';h+='<div style="display:flex;justify-content:space-between;align-items:center"><div class="nm" style="font-size:20px;font-weight:800">'+d.name+'</div>';if(d.arch!=null)h+='<span class="badge" style="background:'+PAL[d.arch%12]+'30;color:'+PAL[d.arch%12]+'">arch '+d.arch+'</span>';h+='</div>';
 if(d.seasons.length){h+='<div class="scroll"><table><tr><th>season</th><th>g</th><th>min</th><th>pts</th><th>reb</th><th>ast</th><th>3pm</th></tr>';for(const s of d.seasons){h+='<tr><td>'+s.season+'</td><td>'+s.g+'</td><td>'+s.min+'</td><td>'+s.pts+'</td><td>'+s.reb+'</td><td>'+s.ast+'</td><td>'+s.fg3m+'</td></tr>'}h+='</table></div>'}
 if(d.per36){h+='<h3>per-36 · '+d.latest_season+'</h3><div class="chips">';for(const[k,v]of Object.entries(d.per36))h+='<span class="chip">'+k+' '+v+'</span>';h+='</div>'}
 h+='<h3>form</h3>'+spark(d.spark);
@@ -277,7 +346,7 @@ h+='<div class="card"><div class="nm">baseline yardstick (MAE)</div><div class="
 h+='<div class="card"><div class="nm">roadmap</div><div class="note">phase 1 (done): data layer (ESPN + official via bridge), walk-forward baseline, archetypes, auto-k.<br>phase 2 (done): learned mean + spread by size of projection, live over/under probabilities on the Project tab. Retested 2026-12-23: see research/README.md.<br>phase 2b: opponent \u00d7 archetype retested by date (26,359 games). Real but tiny for pts and reb (~0.2%), none for ast or 3pm, so it moves the points and rebound projections a little.<br>phase 3 (done): rest days, usage, and who is out, from the ESPN injury list.<br>phase 4: score the odds against real past sportsbook lines.</div></div>';
 $('#model-info').innerHTML=h}
 show('players');
-(async()=>{try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games';await loadLeaders()}catch(e){$('#hdr-sub').textContent='API offline'}})();
+(async()=>{try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games';loadNight();await loadSeason()}catch(e){$('#hdr-sub').textContent='API offline'}})();
 </script>
 </body>
 </html>

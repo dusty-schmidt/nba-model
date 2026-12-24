@@ -64,8 +64,11 @@ or removing a feature touches one place.
   error answers as `{"error": "..."}`, which the dashboard shows.
 - `app/config.py`: settings from environment variables.
 - `app/store.py`: the SQLite store (schema and idempotent upserts), shared by every feature.
-- `app/players/`: players, their cards and the league leaders (`/api/state`, `/api/players`,
-  `/api/player/<id>`, `/api/leaders`).
+- `app/players/`: players and their cards (`/api/state`, `/api/players`, `/api/player/<id>`).
+- `app/table/`: the Players tab's sortable table: a season's averages, per-36 rates and DraftKings
+  fantasy points (`/api/table?season=`), and one night's players, projections and stored lines
+  (`/api/table/night?night=`, never spends credits). **New figures go here as columns, not new tabs**
+  (owner, 2026-12-24): add the figure in `service.py` and a line to `COLS` in the page.
 - `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
 - `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
   (`/api/bets?stat=&night=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.

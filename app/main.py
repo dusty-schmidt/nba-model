@@ -14,6 +14,7 @@ from app.hits.router import router as hits_router
 from app.matchups.router import router as matchups_router
 from app.players.router import router as players_router
 from app.projections.router import router as projections_router
+from app.table.router import router as table_router
 
 # Logs go to stderr (the lab collects them from there), never to a log file.
 logging.basicConfig(level=settings.log_level, format="%(levelname)s %(name)s: %(message)s")
@@ -23,6 +24,7 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 
 app = FastAPI(title=settings.app_name)
 app.include_router(players_router)
+app.include_router(table_router)
 app.include_router(projections_router)
 app.include_router(hits_router)
 app.include_router(matchups_router)

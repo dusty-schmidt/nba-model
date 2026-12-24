@@ -59,6 +59,28 @@ Once games start, a note at the bottom counts how often lines moved toward the m
 tip-off. Clearly more toward than away would be a sign the picks are real. It takes a few hundred
 picks to tell.
 
+## Browse the table
+
+**Players** is one table of everyone. Tap a heading to sort by it, and again to flip the order. Swipe
+sideways for more columns, and tap a player for his card.
+
+| View | What it shows |
+|---|---|
+| **Averages** | Per game: minutes, points, rebounds, assists and the rest, and DK (DraftKings fantasy points) |
+| **Per minute** | The same per 36 minutes, plus DK points per minute |
+| **Lines** | One night, for the stat you pick: DraftKings' line, the projection, the value, the side and price, and how often it won lately. Players without a line show only their projection |
+
+- A green **●** means the player has a rebounds, assists, points or threes line that night with value of 3
+  or more. Like Best bets, it means "look into this", not "bet this".
+- A yellow **⚠** beside a value means there is a warning. Tap the player to read it.
+- **All players** also lets you show only those playing a given night.
+- Players with under 5 games or 10 minutes a game only show when you search.
+- The table never spends credits. Points and threes lines appear once you get them on **Best bets**.
+
+DK points: 1 a point, 0.5 a three, 1.25 a rebound, 1.5 an assist, 2 a steal or block, -0.5 a turnover,
+1.5 for a double-double, 3 more for a triple-double. DraftKings' fantasy points *lines* are not in the odds
+feed.
+
 ## Check one player or prop
 
 - **Project**: search a player for his next game: the projection, the chance of going over nearby
@@ -67,7 +89,6 @@ picks to tell.
   Below that, **Matchup** shows what the opponent allows to players of his type. It is
   background: in testing it barely helped predictions, and the projection already includes it for
   points and rebounds.
-- **Players**: league leaders and player cards.
 - **Archetypes**: the player types. Looking is safe, but **auto-optimize**, **apply this k** and
   **re-cluster** change the live model.
 - **Model**: how much data is in, and what is planned.

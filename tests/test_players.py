@@ -1,4 +1,4 @@
-"""players: search, a player's card, the leaders, and the store summary."""
+"""players: search, a player's card, and the store summary."""
 from app.players.service import fold
 
 
@@ -27,8 +27,3 @@ def test_player_card(client):
 def test_unknown_player_answers_in_the_dashboards_error_shape(client):
     r = client.get("/api/player/999")
     assert (r.status_code, r.json()) == (404, {"error": "unknown player"})
-
-
-def test_leaders_only_sort_by_known_stats(client):
-    d = client.get("/api/leaders?stat=name;drop table players&season=2026").json()
-    assert d["stat"] == "pts" and d["rows"][0]["name"] == "Luka Dončić"

@@ -1,4 +1,4 @@
-"""players: the store's players, their seasons, form and the league leaders."""
+"""players: the store's players, their seasons and form."""
 import json
 import unicodedata
 
@@ -19,10 +19,6 @@ def fold(s):
 
 def rnd(v, n=1):
     return round(v, n) if v is not None else None
-
-
-def stat_wl(s):
-    return s if s in STATS + ["minutes", "fg3a", "oreb", "fta"] else "pts"
 
 
 def state():
@@ -124,18 +120,3 @@ def player(pid):
     return dict(name=p[0], seasons=seasons, per36=per36, recent=recent,
                 projection=proj, arch=a[0] if a else None, spark=spark,
                 latest_season=latest)
-
-
-def leaders(season, stat, min_games):
-    stat = stat_wl(stat)
-    con = store.connect()
-    rows = con.execute(
-        f"select p.espn_id, p.name, avg(l.{stat}) v, count(*) g, "
-        "avg(l.minutes) m from game_logs l join players p on "
-        "p.espn_id=l.espn_id where l.source='official' and l.season=? "
-        "group by l.espn_id having count(*) >= ? order by v desc limit 25",
-        (season, min_games),
-    ).fetchall()
-    return dict(season=season, stat=stat,
-                rows=[{"espn_id": r[0], "name": r[1], "v": rnd(r[2]),
-                       "g": r[3], "min": rnd(r[4])} for r in rows])
