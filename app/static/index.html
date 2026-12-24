@@ -105,6 +105,7 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     </div>
     <div id="b-info" class="sub"></div>
   </div>
+  <div id="b-games"></div>
   <div id="b-score"></div>
   <div id="b-list"></div>
 </section>
@@ -165,7 +166,7 @@ const PAL=["#f97316","#38bdf8","#4ade80","#f472b6","#a78bfa","#facc15","#fb7185"
 const STATS=["minutes","pts","reb","ast","stl","blk","tov","fg3m"];
 let ARCH_LOADED=false;
 async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets'){loadBets();loadScore()}if(v==='players'&&T.season)loadNight()}
+function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets'){loadBets();loadGames();loadScore()}if(v==='players'&&T.season)loadNight()}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function spark(vals){if(!vals.length)return'';const w=Math.max(vals.length*12,120),h=64,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const pts=vals.map((v,i)=>((i*(w/((vals.length-1)||1))).toFixed(1))+','+((h-8-((v-mn)/rg)*(h-16)).toFixed(1))).join(' ');return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#f97316" stroke-width="2.5"/></svg><div class="note">last '+vals.length+' games, pts · min '+mn+' · max '+mx+'</div>'}
 let deb;
@@ -304,6 +305,20 @@ function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;drawNights(
  if(d.bets.length)h+='<div class="note">Value is in percentage points; under 3 is within the model\'s error. It counts players listed as out, but not limited minutes or late lineup news, and is not proven: on the first night checked against real lines the picks won 24 of 50, about 31 expected. The biggest gaps are where it is most likely to be missing something.</div>';
  if(d.moved)h+='<div class="note">After its value picks on first '+what+' lines, the line moved toward the pick '+d.moved.toward+' times and away '+d.moved.away+' times by tip-off'+(d.moved.same?', and did not move '+d.moved.same+' times':'')+'. Clearly more toward than away would be a sign of a real edge; it takes a few hundred picks to tell.</div>';
  $('#b-list').innerHTML=h}
+// Spreads and totals: asked for on their own, so a slow answer never holds up the bets.
+let gseq=0;
+const eastern=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}),easternDay=t=>new Date(t).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'})+' '+eastern(t);
+async function loadGames(){const seq=++gseq,night=$('#b-night').value;try{const d=await api('/api/games'+(night?'?night='+night:''));if(seq===gseq)drawGames(d)}catch(e){if(seq===gseq)$('#b-games').innerHTML='<div class="card sub">Game lines: '+esc(e.message)+'</div>'}}
+function drawGames(d){const el=$('#b-games');if(!d.night){el.innerHTML='';return}
+ const late=d.failed?'<span style="color:#facc15">⚠ ESPN did not answer'+(d.as_of?', so these are the last lines saved, '+easternDay(d.as_of)+' ET.':'. It is asked again when you reopen this page.')+'</span>':'';
+ if(!d.games.length){el.innerHTML='<div class="card"><div class="nm">Game lines</div><div class="sub">'+(late||'No spreads or totals for '+nightName(d.night)+' yet.')+'</div></div>';return}
+ const signed=v=>v==null?'–':v===0?'PK':(v>0?'+':'')+v,gap=v=>v==null?'<td>–</td>':'<td class="'+(v>=.05?'over':v<=-.05?'under':'')+'">'+(v>=.05?'+':'')+v.toFixed(1)+'</td>';
+ const team=(n,t)=>'<tr><td><b>'+n+'</b></td><td>'+signed(t.spread)+'</td><td><b>'+(t.implied==null?'–':t.implied.toFixed(1))+'</b></td>'+gap(t.vs_season)+gap(t.vs_last10)+'</tr>';
+ const game=g=>'<tr><td colspan="5" style="padding-top:12px;white-space:normal"><b>'+g.away+' @ '+g.home+'</b> <span class="sub">'+(g.started?'started':eastern(g.tip)+' ET')+'</span><div class="sub">'+(g.total==null?'no line right now':'total <b style="color:var(--tx)">'+g.total+'</b>')+(g.opened.total==null?'':' · opened '+g.opened.total+', '+g.home+' '+signed(g.opened.spread))+'</div></td></tr>'+team(g.away,g.teams[g.away])+team(g.home,g.teams[g.home]);
+ const moved=d.games.filter(g=>g.history.length>1),book=d.games.map(g=>g.book).find(Boolean);
+ el.innerHTML='<div class="card"><details'+(d.games.length<=6?' open':'')+'><summary style="cursor:pointer"><span class="nm">Game lines</span> <span class="sub">'+d.games.length+(d.games.length===1?' game':' games')+' · spread, total and implied totals</span></summary><div class="scroll"><table style="font-size:13px"><tr><th></th><th>spread</th><th>implied</th><th>vs season</th><th>vs last 10</th></tr>'+d.games.map(game).join('')+'</table></div>'
+  +(moved.length?'<details><summary class="sub" style="cursor:pointer;padding:10px 0 4px">how they moved since first saved</summary>'+moved.map(g=>'<div class="sub" style="margin-top:6px"><b>'+g.away+' @ '+g.home+'</b>'+g.history.map(c=>'<br>'+easternDay(c.seen)+': '+(c.total==null?'no line':'total '+c.total+', '+g.home+' '+signed(c.spread))).join('')+'</div>').join('')+'</details>':'')
+  +'<div class="note">'+(late||(book?book+' via ESPN':'ESPN')+', checked '+easternDay(d.as_of)+' ET.')+' Implied is what the spread and total say a team will score; the last two columns set it against the team\'s average this season and in its last 10, without overtime games. For information only: the model has no tested edge on spreads or totals.</div></details></div>'}
 const LONG={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes',over:'overs',under:'unders'};
 const units=u=>'<span class="'+(u>0?'over':u<0?'under':'sub')+'">'+(u>0?'+':'')+u.toFixed(1)+'</span>';
 async function loadScore(){try{drawScore(await api('/api/bets/score'))}catch(e){$('#b-score').innerHTML='<div class="card sub">Scorecard: '+esc(e.message)+'</div>'}}
@@ -331,7 +346,8 @@ function bettorsCard(d){const by=Object.fromEntries(d.bettors.map(b=>[b.label,b]
  return top+'<div style="margin:8px 0 4px">'+lead+'</div>'+table(['every over','every under',"model's picks"].map(l=>row(l,by[l])).join('')+title('overs: the model against all')+row("model's overs",by["model's overs"])+row('every over',over)+title('unders: the model against all')+row("model's unders",by["model's unders"])+row('every under',under))
   +'<details><summary class="sub" style="cursor:pointer;padding:10px 0 4px">by stat</summary>'+table(over.stat.map(s=>title(LONG[s.label])+['every over','every under',"model's picks"].map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join(''))+'</details>'
   +'<div class="note">Both take the same '+over.bets+' lines, at the line and price the model was judged on. "ret" is returned: the player sat out or landed on the line. "needed" is how often those prices must win to break even.'+(d.left_out?' '+d.left_out+(d.left_out===1?' line was':' lines were')+' left out: only one side had a price, or the player is not in the store.':'')+'</div></div>'}
-$('#b-stat').onchange=$('#b-night').onchange=()=>loadBets();
+$('#b-stat').onchange=()=>loadBets();
+$('#b-night').onchange=()=>{loadBets();loadGames()};
 $('#b-get').onclick=()=>loadBets(true);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');

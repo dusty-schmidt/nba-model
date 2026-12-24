@@ -2,7 +2,8 @@
 
 Run every 10 minutes by a timer (~/lab/services/nba-model). Asking for lines that are not up yet is
 free, so it asks until they are. What the model said about each first line is kept too, so Best bets
-can show whether lines then move toward its picks.
+can show whether lines then move toward its picks. The games' spreads and totals (app/gamelines) are saved
+on the same runs; those are free, and a failure there never stops the player lines.
 
 Usage: python -m app.bets.watch
 """
@@ -12,6 +13,7 @@ from datetime import datetime, timedelta
 from app import store
 from app.bets import feed, service
 from app.config import settings
+from app.gamelines import service as gamelines
 
 STATS = ("reb", "ast")
 AHEAD = timedelta(hours=48)
@@ -52,14 +54,15 @@ def run(con):
 
 
 def main():
-    if not settings.odds_api_key:
-        return 0
-    try:
-        run(store.connect())
-    except feed.FeedError as error:
-        print(error, file=sys.stderr)
-        return 1
-    return 0
+    con, failed = store.connect(), 0
+    if settings.odds_api_key:
+        try:
+            run(con)
+        except feed.FeedError as error:
+            print(error, file=sys.stderr)
+            failed = 1
+    gamelines.watch(con)
+    return failed
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException
 from app.archetypes.router import router as archetypes_router
 from app.bets.router import router as bets_router
 from app.config import settings
+from app.gamelines.router import router as gamelines_router
 from app.hits.router import router as hits_router
 from app.matchups.router import router as matchups_router
 from app.players.router import router as players_router
@@ -29,6 +30,7 @@ app.include_router(projections_router)
 app.include_router(hits_router)
 app.include_router(matchups_router)
 app.include_router(bets_router)
+app.include_router(gamelines_router)
 app.include_router(archetypes_router)
 
 

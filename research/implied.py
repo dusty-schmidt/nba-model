@@ -34,6 +34,7 @@ import numpy as np
 from scipy.stats import nbinom
 
 from app import store
+from app.gamelines.service import scores
 from app.projections import absences, service
 from app.projections.opponent import games, walk
 from research.opptest import interval
@@ -57,19 +58,6 @@ def read_lines(path):
                         spread, total = sign * float(r[f"{when}_spread"]), float(r[f"{when}_total"])
                         mine[when] = (total / 2 - spread / 2, spread)
                 out[r["date"], team] = mine
-    return out
-
-
-def scores(con):
-    """{team: [(date, season, points or None if it went to overtime)]} in date order."""
-    long = {g for g, m in con.execute(
-        "select game_id, max(m) from (select game_id, opponent, sum(minutes) m from game_logs where "
-        "source='official' group by 1, 2) group by 1") if m / 5 > 50.5}
-    out = collections.defaultdict(list)
-    for team, day, season, game, pts in con.execute(
-            "select t.abbrev, substr(g.game_date, 1, 10), g.season, g.game_id, g.pts from team_games g "
-            "join teams t using(team_id) order by 2"):
-        out[team].append((day, season, None if game in long else pts))
     return out
 
 

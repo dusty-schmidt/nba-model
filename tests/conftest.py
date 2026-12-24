@@ -5,19 +5,22 @@ from fastapi.testclient import TestClient
 from app import store
 from app.archetypes import service as archetypes
 from app.config import settings
+from app.gamelines import service as gamelines
 from app.injuries import service as injuries
 from app.main import app
 
 
 @pytest.fixture(autouse=True)
 def no_injury_list(monkeypatch):
-    """No source answers in tests; one that needs a list gives its own."""
+    """No source answers in tests; one that needs a list, or game lines, gives its own."""
     def unreachable():
         raise OSError("no network in tests")
 
     monkeypatch.setattr(injuries, "_get", unreachable)
     monkeypatch.setattr(injuries.official, "newest", lambda now: unreachable())
     injuries._failed.clear()
+    monkeypatch.setattr(gamelines, "_get", lambda night: unreachable())
+    gamelines._failed.clear()
 
 
 @pytest.fixture

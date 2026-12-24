@@ -30,6 +30,23 @@ Nothing to start: it is always on, and comes back by itself after a reboot.
    - Search the player's news. A big gap often means the book knows something the model doesn't.
    - Check that DraftKings still shows the same line and price.
 
+### Game lines
+
+Above the scorecard, **Game lines** shows the night's spreads and totals. Tap the heading to fold it away.
+
+| Column | Meaning |
+|---|---|
+| spread | How many points the team gives (-) or gets (+) |
+| implied | What the spread and total together say it will score: half the total, minus half its spread |
+| vs season | That, against its average this season. Green is more than usual, red is less |
+| vs last 10 | The same, against its last 10 games. Overtime games are left out of both |
+
+"Opened" is the first number DraftKings put up, which can be weeks old for a big game. **How they moved** lists
+each change the app has seen since it first saved the game. They cost no credits: they come from ESPN every 10
+minutes, up to two days ahead. If ESPN doesn't answer, the last lines saved stay up with their time.
+
+These are for information. The model has no tested edge on spreads or totals, and its projections don't use them.
+
 ### Reading a card
 
 > **under 9.5 rebounds at -110** · value **+5.0**
@@ -129,6 +146,7 @@ feed.
 | When | What |
 |---|---|
 | Every 10 minutes | Looks for new rebound and assist lines; saves them when they go up, and again just before tip-off |
+| Every 10 minutes | Saves each game's spread and total from ESPN if they changed, for the next two days |
 | Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
 | 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
 | When you open a card | Gets the injury list if the last is over 10 minutes old: ESPN, or the NBA's own report if ESPN fails |
@@ -154,6 +172,7 @@ Run these on mothership.
 |---|---|
 | The page won't open | `docker ps --filter name=nba-model-live` should say `healthy`. If not: `docker restart nba-model-live`, and give it a minute |
 | A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning |
+| Game lines say ESPN did not answer | It tries again within 10 minutes. If it lasts for days, ESPN may have changed its page: ask for a fix |
 | No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
 | "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |
 | "credits are used up" | Wait for the monthly reset |

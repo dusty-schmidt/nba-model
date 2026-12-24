@@ -104,6 +104,24 @@ CREATE TABLE IF NOT EXISTS prop_lines (
     under_price INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_prop_lines ON prop_lines(stat, fetched_at);
+-- Spreads (the home team's) and totals from ESPN: a row each time a game's line changed.
+CREATE TABLE IF NOT EXISTS game_lines (
+    night TEXT NOT NULL,
+    home TEXT NOT NULL,
+    away TEXT NOT NULL,
+    seen TEXT NOT NULL,
+    tip TEXT NOT NULL,
+    book TEXT,
+    spread REAL,
+    total REAL,
+    open_spread REAL,
+    open_total REAL,
+    PRIMARY KEY (night, home, away, seen)
+);
+CREATE TABLE IF NOT EXISTS game_line_checks (
+    night TEXT PRIMARY KEY,
+    at TEXT NOT NULL
+);
 """
 
 

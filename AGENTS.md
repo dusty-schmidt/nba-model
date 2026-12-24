@@ -27,7 +27,7 @@ them), is in `research/README.md`. Read it before changing the model.
 ## The data
 
 The data is never in git: `nba.db` (the SQLite store: players, game logs, teams, schedule,
-advanced, tracking, archetypes, injury lists, betting lines and picks), `archetypes_2025.json` (the chosen partition), `raw/` (the pull cache, so
+advanced, tracking, archetypes, injury lists, betting lines and picks, game lines), `archetypes_2025.json` (the chosen partition), `raw/` (the pull cache, so
 an interrupted pull resumes) and `chrome-profile/` (the browser profile that passes Akamai).
 
 There is one copy, the live service's: `~/lab/services/nba-model/data` on mothership, backed up
@@ -79,6 +79,9 @@ or removing a feature touches one place.
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines.
+- `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
+  credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
+  show only: `research/README.md` has what they are worth to the projections.
 - `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
   fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
   in `injury_lists`. With neither, projections ignore absences rather than guess.
