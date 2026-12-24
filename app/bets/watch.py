@@ -34,7 +34,7 @@ def _due(con, game):
 
 def run(con):
     games, left = feed.events(con)
-    opened = set()
+    saved = set()
     for game in games:
         first, last = _due(con, game)
         for stats, kind, keep in ((first, "first", KEEP + KEEP_FOR_LAST), (last, "last", KEEP)):
@@ -45,9 +45,9 @@ def run(con):
             if had:
                 print(f"{kind} lines: {game['away_team']} @ {game['home_team']}, "
                       f"{', '.join(sorted(had))}; about {left} credits left", flush=True)
-            if kind == "first":
-                opened |= {(stat, feed.game_date(game["commence_time"])) for stat in had}
-    for stat, night in sorted(opened):
+            saved |= {(stat, feed.game_date(game["commence_time"])) for stat in had}
+    # Both times: some players' lines go up after the game's first ones. A pick already kept stays.
+    for stat, night in sorted(saved):
         service.keep_picks(con, stat, night)
 
 

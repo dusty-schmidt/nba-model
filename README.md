@@ -60,6 +60,24 @@ Once games start, a note at the bottom counts how often lines moved toward the m
 tip-off. Clearly more toward than away would be a sign the picks are real. It takes a few hundred
 picks to tell.
 
+## Is it working? The scorecard
+
+On **Best bets**, the scorecard counts every value pick once its game is over, as if you had bet the same
+amount on each at the first line and price saved. It starts with the December 25, 2026 games.
+
+- **Won, against what it needed.** Needed is how many wins those prices take to break even. The number
+  won has to beat that, not half.
+- **Too close to tell** means luck could explain the difference. Expect to see it for the first few
+  hundred picks.
+- **breakdown** splits it by stat, by overs and unders, and by size of value. If bigger values don't win
+  more often, the value number isn't telling you much. It also shows whose odds were closer, the
+  model's or DraftKings'.
+- Each night opens to show every pick and what the player got. A player who sat out, or landed exactly
+  on the line, counts as a returned bet.
+
+Rebounds and assists are scored by themselves. Points and threes count only on nights you tap **get
+latest lines** for them.
+
 ## Browse the table
 
 **Players** is one table of everyone. Tap a heading to sort by it, and again to flip the order. Swipe

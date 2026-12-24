@@ -105,6 +105,7 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     </div>
     <div id="b-info" class="sub"></div>
   </div>
+  <div id="b-score"></div>
   <div id="b-list"></div>
 </section>
 <section id="v-arch" class="hidden">
@@ -164,7 +165,7 @@ const PAL=["#f97316","#38bdf8","#4ade80","#f472b6","#a78bfa","#facc15","#fb7185"
 const STATS=["minutes","pts","reb","ast","stl","blk","tov","fg3m"];
 let ARCH_LOADED=false;
 async function api(p,o){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);return j}
-function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets')loadBets();if(v==='players'&&T.season)loadNight()}
+function show(v){['players','hits','bets','arch','project','model'].forEach(x=>{$('#v-'+x).classList.toggle('hidden',x!==v);document.querySelector('nav.tabs button[data-v="'+x+'"]').classList.toggle('on',x===v)});if(v==='arch'&&!ARCH_LOADED){ARCH_LOADED=true;loadArch()}if(v==='model')loadModel();if(v==='bets'){loadBets();loadScore()}if(v==='players'&&T.season)loadNight()}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>show(b.dataset.v));
 function spark(vals){if(!vals.length)return'';const w=Math.max(vals.length*12,120),h=64,mx=Math.max(...vals),mn=Math.min(...vals),rg=(mx-mn)||1;const pts=vals.map((v,i)=>((i*(w/((vals.length-1)||1))).toFixed(1))+','+((h-8-((v-mn)/rg)*(h-16)).toFixed(1))).join(' ');return '<svg class="spark" viewBox="0 0 '+w+' '+h+'" preserveAspectRatio="none"><polyline points="'+pts+'" fill="none" stroke="#f97316" stroke-width="2.5"/></svg><div class="note">last '+vals.length+' games, pts · min '+mn+' · max '+mx+'</div>'}
 let deb;
@@ -280,7 +281,7 @@ async function loadMatchup(){if(!HID)return;const seq=++mseq;const opp=$('#m-opp
 let bseq=0;
 const odds=p=>(p>0?'+':'')+p,pc=v=>Math.round(100*v)+'%',esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const at=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,night=$('#b-night').value,b=$('#b-get');b.disabled=!!fresh;if(fresh)$('#b-info').textContent='getting lines…';
+async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,night=$('#b-night').value,b=$('#b-get');b.disabled=!!fresh;if(fresh||!$('#b-info').textContent)$('#b-info').textContent=fresh?'getting lines…':'loading…';
  try{const d=await api('/api/bets'+(fresh?'/refresh':'')+'?stat='+stat+(night?'&night='+night:''),fresh?{method:'POST'}:undefined);if(seq!==bseq)return;drawBets(d)}
  catch(e){if(seq===bseq)$('#b-info').textContent=e.message}
  if(seq===bseq)b.disabled=false}
@@ -303,6 +304,22 @@ function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;drawNights(
  if(d.bets.length)h+='<div class="note">Value is in percentage points; under 3 is within the model\'s error. It counts players listed as out, but not limited minutes or late lineup news, and is not proven: on the first night checked against real lines the picks won 24 of 50, about 31 expected. The biggest gaps are where it is most likely to be missing something.</div>';
  if(d.moved)h+='<div class="note">After its value picks on first '+what+' lines, the line moved toward the pick '+d.moved.toward+' times and away '+d.moved.away+' times by tip-off'+(d.moved.same?', and did not move '+d.moved.same+' times':'')+'. Clearly more toward than away would be a sign of a real edge; it takes a few hundred picks to tell.</div>';
  $('#b-list').innerHTML=h}
+const LONG={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes',over:'overs',under:'unders'};
+const units=u=>'<span class="'+(u>0?'over':u<0?'under':'sub')+'">'+(u>0?'+':'')+u.toFixed(1)+'</span>';
+async function loadScore(){try{drawScore(await api('/api/bets/score'))}catch(e){$('#b-score').innerHTML='<div class="card sub">Scorecard: '+esc(e.message)+'</div>'}}
+function drawScore(d){const t=d.total,wait=d.waiting?d.waiting+(d.waiting===1?' pick is':' picks are')+' waiting for the game to finish.':'';
+ if(!t.n){$('#b-score').innerHTML='<div class="card"><div class="nm">Scorecard</div><div class="sub">No value picks scored yet. '+wait+'</div></div>';return}
+ // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
+ const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
+ const row=(l,g)=>'<tr><td>'+l+'</td><td><b>'+g.won+'</b> of '+g.n+'</td><td>'+g.needed.toFixed(1)+'</td><td>'+g.expected.toFixed(1)+'</td><td>'+units(g.units)+'</td></tr>';
+ const part=(title,gs,name)=>'<tr><td colspan="5" class="sub" style="padding-top:12px">'+title+'</td></tr>'+gs.map(g=>row(name(g.label),g)).join('');
+ let h='<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><div class="nm">Scorecard</div><div class="sub">value picks, at the first line saved</div></div><div style="text-align:right"><div class="nm">'+t.won+' of '+t.n+'</div><div class="sub">won</div></div></div>'
+  +'<div style="margin:8px 0 4px">To break even it needed '+t.needed.toFixed(1)+'. $10 on each would be '+(t.units<0?'down':'up')+' <b>$'+Math.abs(10*t.units).toFixed(0)+'</b>.</div><div class="sub">'+say+' '+wait+'</div>';
+ h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0 4px">breakdown</summary><div class="scroll"><table><tr><th></th><th>won</th><th>needed</th><th>model</th><th>units</th></tr>'+row('All',t)+part('by stat',d.groups.stat,l=>LONG[l])+part('by side',d.groups.side,l=>LONG[l])+part('by value',d.groups.size,l=>l)+'</table></div>';
+ if(d.lines.n)h+='<div class="note">Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.</div>';
+ h+='<div class="note">"Needed" is how many wins the prices take to break even, "model" how many it expected. A unit is one bet of the same size.'+(d.returned?' '+d.returned+(d.returned===1?' pick was':' picks were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.</div></details>';
+ h+=d.nights.map(n=>'<details><summary class="sub" style="cursor:pointer;padding:6px 0">'+nightName(n.night)+' · won '+n.won+' of '+n.n+'</summary><div class="scroll"><table><tr><th>pick</th><th>result</th><th>got</th><th>value</th></tr>'+n.picks.map(p=>'<tr><td><span class="nm">'+esc(p.name)+'</span><div class="sub">'+p.side+' '+p.line+' '+LONG[p.stat]+' '+odds(p.price)+'</div></td><td class="'+(p.result==='won'?'over':p.result==='lost'?'under':'sub')+'">'+p.result+'</td><td>'+(p.actual==null?'–':p.actual)+'</td><td>'+(100*p.gap).toFixed(1)+'</td></tr>').join('')+'</table></div></details>').join('');
+ $('#b-score').innerHTML=h+'</div>'}
 $('#b-stat').onchange=$('#b-night').onchange=()=>loadBets();
 $('#b-get').onclick=()=>loadBets(true);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}

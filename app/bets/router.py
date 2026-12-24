@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import APIRouter, HTTPException
 
-from app.bets import feed, service
+from app.bets import feed, score, service
 from app.config import settings
 
 router = APIRouter(prefix="/api", tags=["bets"])
@@ -23,6 +23,12 @@ def bets(stat: str = "reb", night: str | None = None):
     """The last lines fetched for this stat and night, best value first. Costs nothing."""
     _check(stat, night)
     return service.best(stat, night)
+
+
+@router.get("/bets/score")
+def scorecard():
+    """How the model's picks have done so far. Costs nothing."""
+    return score.card()
 
 
 @router.post("/bets/refresh")
