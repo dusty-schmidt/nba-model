@@ -2,13 +2,14 @@
 checked against ESPN.
 
 The files use NBA.com's player and game ids, so their rows go straight into the store as
-source='official'. Only rows the store does not have are added; stored rows are never rewritten.
+source='official'. Only rows the store does not have are added; stored rows are never rewritten,
+except games added from ESPN on the night (results.py), which are replaced once both files have them.
 The files can miss later stat corrections, so in the daily pull ESPN's number wins wherever
 the two differ on a new row. A night ESPN cannot check is left for the next run.
 
 Modes:
-  (none)     this season's new games; exits 1 if ESPN could not check a night, or if the files
-             lack games ESPN says were finished yesterday
+  (none)     this season's new games; exits 1 if ESPN could not check a night, if the store lacks
+             games ESPN says were finished yesterday, or if the files are days behind
   backfill   add what is missing from the two finished seasons before this one (no ESPN check)
 
 Usage: uv run --group ingest python -m app.ingest.sdv_pull [backfill]
@@ -67,33 +68,46 @@ def norm(name):
     return re.sub(r" (jr|sr|ii|iii|iv|v)$", "", text).strip()
 
 
+def read_line(line):
+    """One player's line in an ESPN box score as {store column: value}."""
+    row = {col: float(line[key]) for key, col in {
+        "PTS": "pts", "REB": "reb", "AST": "ast", "TO": "tov", "STL": "stl", "BLK": "blk",
+        "OREB": "oreb", "DREB": "dreb", "PF": "pf", "+/-": "plus_minus"}.items()}
+    for key, (made, tried) in {"FG": ("fgm", "fga"), "3PT": ("fg3m", "fg3a"),
+                               "FT": ("ftm", "fta")}.items():
+        row[made], row[tried] = (float(v) for v in line[key].split("-"))
+    return row
+
+
 def read_summary(summary):
     """ESPN's box score as {name: {store column: value}}, for those who played."""
     out = {}
-    pairs = {"FG": ("fgm", "fga"), "3PT": ("fg3m", "fg3a"), "FT": ("ftm", "fta")}
-    singles = {"PTS": "pts", "REB": "reb", "AST": "ast", "TO": "tov", "STL": "stl", "BLK": "blk",
-               "OREB": "oreb", "DREB": "dreb", "PF": "pf", "+/-": "plus_minus"}
     for team in summary["boxscore"]["players"]:
         block = team["statistics"][0]
         for athlete in block["athletes"]:
             if not athlete["stats"]:
                 continue
             line = dict(zip(block["names"], athlete["stats"]))
-            row = {col: float(line[key]) for key, col in singles.items()}
-            for key, (made, tried) in pairs.items():
-                row[made], row[tried] = (float(v) for v in line[key].split("-"))
-            out[norm(athlete["athlete"]["displayName"])] = row
+            out[norm(athlete["athlete"]["displayName"])] = read_line(line)
     return out
+
+
+def finished(day):
+    """ESPN's regular-season games that are over, for one date."""
+    events = espn_client._get(f"{ESPN}/scoreboard", dates=day.replace("-", ""))["events"]
+    return [e for e in events
+            if e["season"]["type"] == 2 and e["status"]["type"]["completed"]]
+
+
+def summary(event):
+    return espn_client._get(f"{ESPN}/summary", event=event["id"])
 
 
 def espn_night(day):
     """(regular-season games finished that day, every player's line) from ESPN."""
-    events = espn_client._get(f"{ESPN}/scoreboard", dates=day.replace("-", ""))["events"]
-    finals = [e for e in events
-              if e["season"]["type"] == 2 and e["status"]["type"]["completed"]]
-    lines = {}
+    finals, lines = finished(day), {}
     for event in finals:
-        lines.update(read_summary(espn_client._get(f"{ESPN}/summary", event=event["id"])))
+        lines.update(read_summary(summary(event)))
     return len(finals), lines
 
 
@@ -107,7 +121,7 @@ def _round(value, places=0):
     return math.floor(value * 10 ** places + 0.5) / 10 ** places
 
 
-def _percentages(row):
+def percentages(row):
     for column, (made, tried) in PERCENTAGES.items():
         row[column] = _round(row[made] / row[tried], 3) if row[tried] else 0.0
 
@@ -124,12 +138,14 @@ def _game_info(box, schedule, season):
 
 
 def new_rows(con, season):
-    """([(player's name, game_logs row)], [team_games row]) the store does not have yet."""
+    """([(player's name, game_logs row)], [team_games row]) the store does not have yet, or has
+    only from ESPN on the night."""
     schedule = {int(g["game_id"]): g for g in download("schedules", season)}
     have = set(con.execute("select espn_id, game_id from game_logs where source='official' "
-                           "and season=?", (season,)))
-    have_teams = set(con.execute("select team_id, game_id from team_games where season=?",
-                                 (season,)))
+                           "and season=? and game_id not in (select game_id from early_games)",
+                           (season,)))
+    have_teams = set(con.execute("select team_id, game_id from team_games where season=? and "
+                                 "game_id not in (select game_id from early_games)", (season,)))
     players, teams = [], []
     for box in download("player_boxscores", season):
         key = (box["person_id"], int(box["game_id"]))
@@ -141,7 +157,7 @@ def new_rows(con, season):
                "home_away": info["home_away"], "opponent": info["opponent"],
                "result": info["wl"], "minutes": _round(_minutes(box["minutes"])),
                **{col: float(box[theirs]) for col, theirs in COUNTS.items()}}
-        _percentages(row)
+        percentages(row)
         players.append((f"{box['first_name']} {box['family_name']}".strip(), row))
     for box in download("team_boxscores", season):
         if str(box["season_type_id"]) != REGULAR or \
@@ -155,7 +171,11 @@ def new_rows(con, season):
                       "home_away": info["home_away"], "wl": info["wl"],
                       **{col: float(box[COUNTS[col]])
                          for col in ("pts", "fga", "fta", "oreb", "reb", "tov")}})
-    return players, teams
+    # An early game waits until both files have it, so it is never half replaced.
+    early = {g for (g,) in con.execute("select game_id from early_games")}
+    early -= {row["game_id"] for _, row in players} & {row["game_id"] for row in teams}
+    return ([p for p in players if p[1]["game_id"] not in early],
+            [t for t in teams if t["game_id"] not in early])
 
 
 def check(players, teams):
@@ -177,7 +197,7 @@ def check(players, teams):
             differing = {k: v for k, v in line.items() if row[k] != v}
             fixed += len(differing)
             row.update(differing)
-            _percentages(row)
+            percentages(row)
         print(f"  {day}: {fixed} values corrected from ESPN, {unmatched} players not found there",
               flush=True)
     return ([p for p in players if p[1]["game_date"] not in skipped],
@@ -185,6 +205,10 @@ def check(players, teams):
 
 
 def save(con, players, teams):
+    for game in {row["game_id"] for row in teams}:
+        if con.execute("delete from early_games where game_id=?", (game,)).rowcount:
+            con.execute("delete from game_logs where game_id=? and source='official'", (game,))
+            con.execute("delete from team_games where game_id=?", (game,))
     for name, row in players:
         con.execute("insert or ignore into players(espn_id, name) values(?, ?)",
                     (row["espn_id"], name))
@@ -218,13 +242,17 @@ def daily(con, today):
     save(con, players, teams)
     if skipped:
         return 1
+    oldest = con.execute("select min(game_date) from team_games join early_games using(game_id)").fetchone()[0]
+    if oldest and oldest < (today - timedelta(days=1)).isoformat():
+        print(f"the files still lack games from {oldest}; ESPN's numbers stand in for them", flush=True)
+        return 1
     yesterday = (today - timedelta(days=1)).isoformat()
     finals, _ = espn_night(yesterday)
     # Player and team rows come from separate files, so either can be late.
     have = min(con.execute(f"select count(distinct game_id) from {table} where game_date=?",
                            (yesterday,)).fetchone()[0] for table in ("game_logs", "team_games"))
     if have < finals:
-        print(f"the files have {have} of the {finals} games finished {yesterday}", flush=True)
+        print(f"the store has {have} of the {finals} games finished {yesterday}", flush=True)
         return 1
     return 0
 

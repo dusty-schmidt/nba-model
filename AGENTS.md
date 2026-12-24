@@ -33,19 +33,22 @@ an interrupted pull resumes) and `chrome-profile/` (the browser profile that pas
 There is one copy, the live service's: `~/lab/services/nba-model/data` on mothership, backed up
 hourly with the rest of `/home/ds`. The desk clone's `.env` sets `DATA_DIR` to it, so pulls and
 research read and write the same store the dashboard shows. That means an archetype re-fit from
-a dev server changes the live dashboard too. The live service caches its fitted models in memory,
-so after a pull by hand run `docker restart nba-model-live` to show the new data. Elsewhere (GOB's copy, a
+a dev server changes the live dashboard too. The live service refits its models by itself when
+games are added; after changing stored rows by hand, run `docker restart nba-model-live`. Elsewhere (GOB's copy, a
 cloud session) `data/` starts empty.
 
 - **The daily source is the sportsdataverse data releases** (NBA.com box scores published on
   GitHub, same player and game ids), checked against ESPN: `uv run --group ingest python -m
   app.ingest.sdv_pull` (`backfill` for the two finished seasons). Its rows are `source='official'`,
   which is what the dashboard and models read; it only adds rows. The live service's
-  `nba-model-pull` timer runs it daily.
+  `nba-model-pull` timer runs it daily. The files come out once a day, about 10 AM Eastern.
+- **On the night, finished games come from ESPN**: `python -m app.ingest.results`, every 10 minutes by
+  the `nba-model-results` timer. Its rows are `source='official'` too, under NBA.com's ids; the
+  `early_games` table lists them, and the daily pull replaces each once the files have it.
 - **`app.ingest.nba_official`** scrapes NBA.com directly. NBA.com began refusing it on 2026-12-23;
   nothing runs it now.
-- **ESPN** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`) is a
-  by-hand pull only: nothing on the dashboard reads the rows it writes.
+- **`app.ingest.pull_player`** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`)
+  is a by-hand ESPN pull: nothing on the dashboard reads the rows it writes.
 - **NBA.com** blocks plain requests (Akamai), so the direct scrapers drive a real Chromium page:
   `uv run --group ingest python -m app.ingest.<nba_official|advanced_pull|pt_pull|backfill_names>`.
   Only some Chromium builds pass; `CHROME_PATH` names one (`/usr/bin/chromium` works on

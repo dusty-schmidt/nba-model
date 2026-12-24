@@ -66,8 +66,8 @@ class MissingMinutes:
 
 @pytest.fixture
 def cards(team, monkeypatch):
-    monkeypatch.setattr(service, "_cache", {
-        "ready": True, "models": {}, "with_out": {"pts": MissingMinutes()}, "spread": {},
+    monkeypatch.setattr(service, "train", lambda con: {
+        "models": {}, "with_out": {"pts": MissingMinutes()}, "spread": {},
         "missing": absences.Absences(team)})
     monkeypatch.setattr(service.opponent, "upcoming", lambda *a: {})
     return team

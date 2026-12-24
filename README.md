@@ -51,7 +51,7 @@ Nothing to start: it is always on, and comes back by itself after a reboot.
 | listed as Day-To-Day or Questionable | He is counted as playing. Wait for the final word |
 | only N games since joining a team | His averages come from his old role. Trust the number less |
 | minutes changed lately | His role may have changed |
-| their (date) game is not counted yet | He plays, or has played, before this game and the result isn't in. Look again after 11 AM the next day |
+| their (date) game is not counted yet | He plays, or has played, before this game and the result isn't in. It goes in within about 10 minutes of that game ending, so look again then |
 
 **Not rated**, at the bottom, lists players it won't guess about, and why.
 
@@ -98,7 +98,8 @@ feed.
 | When | What |
 |---|---|
 | Every 10 minutes | Looks for new rebound and assist lines; saves them when they go up, and again just before tip-off |
-| 11 AM and 5 PM Eastern | Adds the finished games, checked against ESPN |
+| Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
+| 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
 | When you open a card | Gets the injury list if the last is over 10 minutes old: ESPN, or the NBA's own report if ESPN fails |
 | Every 5 minutes | Puts new code live if its tests pass |
 
@@ -121,7 +122,7 @@ Run these on mothership.
 | What you see | What to do |
 |---|---|
 | The page won't open | `docker ps --filter name=nba-model-live` should say `healthy`. If not: `docker restart nba-model-live`, and give it a minute |
-| Last night's games are missing | They arrive after 11 AM. To get them now: `~/lab/services/nba-model/pull` |
+| A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning |
 | No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
 | "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |
 | "credits are used up" | Wait for the monthly reset |

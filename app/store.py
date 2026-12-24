@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS schedule (
     home TEXT NOT NULL,
     away TEXT NOT NULL
 );
+-- Games whose rows came from ESPN on the night; the daily pull replaces them (app/ingest/results.py).
+CREATE TABLE IF NOT EXISTS early_games (
+    game_id INTEGER PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS injury_lists (
     fetched_at TEXT NOT NULL,
     source TEXT NOT NULL DEFAULT 'ESPN',

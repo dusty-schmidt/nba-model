@@ -12,8 +12,8 @@ PID = 3
 @pytest.fixture(autouse=True)
 def fitted(monkeypatch):
     """A stand-in for the trained models, so each test sets only what it looks at."""
-    cache = {"ready": True, "models": {}, "with_out": {}, "missing": None, "spread": {}}
-    monkeypatch.setattr(service, "_cache", cache)
+    cache = {"models": {}, "with_out": {}, "missing": None, "spread": {}}
+    monkeypatch.setattr(service, "train", lambda con: cache)
     return cache
 
 

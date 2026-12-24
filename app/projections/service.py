@@ -10,7 +10,7 @@ Tested walk-forward by research/projections.py, which calls this same code:
   spread  how far past projections of the same size missed, whoever they were for
   chance  a negative binomial with that mean and spread: whole numbers, never below zero
 
-Models train once over all available history and are cached in process. Live projection may use
+Models train over all available history and are cached in process until games are added. Live projection may use
 full history; only the backtest has to stay blind.
 """
 import collections
@@ -188,12 +188,13 @@ def fit(per, missing=None):
 
 
 def train(con):
-    """Fit once over all history, then cache."""
+    """Fit over all history, and again once games have been added."""
+    global _cache
     with _lock:
-        if not _cache.get("ready"):
-            _cache.clear()
-            _cache.update(fit(_load(con), absences.Absences(con)))
-            _cache["ready"] = True
+        games = con.execute("select count(*) from game_logs where source='official'").fetchone()[0]
+        if _cache.get("games") != games:
+            # A new dict, because another request may still be reading the old one.
+            _cache = {**fit(_load(con), absences.Absences(con)), "games": games}
         return _cache
 
 

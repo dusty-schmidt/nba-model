@@ -1,0 +1,132 @@
+"""Add each finished game from ESPN, within minutes of the final buzzer.
+
+The daily files (sdv_pull) only come out the next morning. Until then these rows stand in for
+them, under NBA.com's own player and game ids; early_games lists them, and sdv_pull replaces each
+once the files have it. Run every 10 minutes by a timer (~/lab/services/nba-model). It asks ESPN
+nothing when no scheduled game is missing its result.
+
+Usage: python -m app.ingest.results
+"""
+import sys
+import urllib.request
+from datetime import date, timedelta
+
+from app import names, store
+from app.ingest import sdv_pull as sdv
+from app.matchups import service as matchups
+
+DAYS_BACK = 3  # older gaps are the daily pull's to fill
+DASHBOARD = "http://localhost:8000/api/table/night"
+
+
+def _waiting(con):
+    """{day: {(home, away): (game id, season)}} for scheduled games without a result."""
+    today = matchups.today()
+    since = (date.fromisoformat(today) - timedelta(days=DAYS_BACK)).isoformat()
+    out = {}
+    for game, season, day, home, away in con.execute(
+            "select game_id, season, game_date, home, away from schedule where game_date between ? and ? "
+            "and game_id not in (select game_id from team_games) order by game_date", (since, today)):
+        out.setdefault(day, {})[home, away] = game, season
+    return out
+
+
+def _player(con, people, name, team):
+    """The store's id for a name in a box score, or None if that is not certain."""
+    ids = people.get(names.plain(name), [])
+    if len(ids) > 1:
+        ids = [pid for pid in ids if matchups.current_team(con, pid)[0] == team]
+    return ids[0] if len(ids) == 1 else None
+
+
+def _team_row(stats):
+    found = {s["name"]: s["displayValue"] for s in stats}
+    return {"fga": float(found["fieldGoalsMade-fieldGoalsAttempted"].split("-")[1]),
+            "fta": float(found["freeThrowsMade-freeThrowsAttempted"].split("-")[1]),
+            "oreb": float(found["offensiveRebounds"]), "reb": float(found["totalRebounds"]),
+            "tov": float(found["turnovers"])}
+
+
+def _rows(con, summary, sides, game, season, day, abbrev, people):
+    """(game_logs rows, team_games rows, names not in the store), or None while the box score
+    does not add up to the final score."""
+    players, teams, unknown = [], [], []
+    boxes = {abbrev(t["team"]): t["statistics"][0] for t in summary["boxscore"]["players"]}
+    totals = {abbrev(t["team"]): t["statistics"] for t in summary["boxscore"]["teams"]}
+    for where, other in (("home", "away"), ("away", "home")):
+        (team, score), (opponent, theirs) = sides[where], sides[other]
+        lines = [(a["athlete"]["displayName"], dict(zip(boxes[team]["names"], a["stats"])))
+                 for a in boxes[team]["athletes"] if a["stats"]]
+        if sum(float(raw["PTS"]) for _, raw in lines) != score:
+            return None
+        info = {"game_id": game, "season": season, "game_date": day,
+                "home_away": "H" if where == "home" else "A"}
+        won = "W" if score > theirs else "L"
+        for name, raw in lines:
+            pid = _player(con, people, name, team)
+            if pid is None:
+                unknown.append(name)
+                continue
+            row = {"espn_id": pid, **info, "source": "official", "season_type": "Regular Season",
+                   "opponent": opponent, "result": won, "minutes": float(raw["MIN"]), **sdv.read_line(raw)}
+            sdv.percentages(row)
+            players.append(row)
+        teams.append({"team_id": con.execute("select team_id from teams where abbrev=?", (team,)).fetchone()[0],
+                      **info, "matchup": f"{team} {'vs.' if where == 'home' else '@'} {opponent}",
+                      "wl": won, "pts": score, **_team_row(totals[team])})
+    return players, teams, unknown
+
+
+def run(con):
+    """Add every finished game the store lacks. Returns how many."""
+    waiting = _waiting(con)
+    if not waiting:
+        return 0
+    added = 0
+    nicknames, people = names.teams(con), names.players(con)
+
+    def abbrev(team):
+        return nicknames.get(team["displayName"].split()[-1])
+
+    for day, games in waiting.items():
+        for event in sdv.finished(day):
+            sides = {c["homeAway"]: (abbrev(c["team"]), float(c["score"]))
+                     for c in event["competitions"][0]["competitors"]}
+            title = f"{sides['away'][0]} @ {sides['home'][0]}, {day}"
+            if (sides["home"][0], sides["away"][0]) not in games:
+                continue
+            game, season = games[sides["home"][0], sides["away"][0]]
+            found = _rows(con, sdv.summary(event), sides, game, season, day, abbrev, people)
+            if found is None:
+                print(f"{title}: the box score does not add up yet, left for the next run", flush=True)
+                continue
+            players, teams, unknown = found
+            for row in players:
+                store.upsert_game(con, row)
+            for row in teams:
+                store.upsert_team_game(con, row)
+            con.execute("insert or ignore into early_games values (?)", (game,))
+            con.commit()
+            added += 1
+            print(f"{title}: added {len(players)} players" + (
+                f"; new to the store, left for the daily pull: {', '.join(unknown)}" if unknown else ""),
+                flush=True)
+    return added
+
+
+def main():
+    try:
+        added = run(store.connect())
+    except RuntimeError as error:
+        print(error, file=sys.stderr)
+        return 1
+    if added:
+        try:  # so the dashboard refits now, not when the owner opens it
+            urllib.request.urlopen(DASHBOARD, timeout=120).read()
+        except OSError:
+            pass  # run by hand outside the container
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
