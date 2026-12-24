@@ -21,6 +21,7 @@ and print their numbers; run any of them with `uv run python -m research.<name>`
 - `projections.py` — the combined engine; this is where the shipping strategy was chosen
   (it ships as `app/projections/service.py`).
 - `archetype_value.py` — does archetype membership predict next-season impact? (+0.004 R2: barely.)
+- `pace.py` — does the expected pace of a game help? No reliable gain on any stat.
 - `fantasy.py` — fantasy points per minute and game-to-game volatility, by player.
 - `validate.py` — ESPN vs official cross-check (68 shared games, 0 mismatches).
 
@@ -253,6 +254,30 @@ stored in time):
 All 50 value picks: 24 won, 30.6 expected, -3.8 units. Any weight on the model beside the book's chance made the
 score worse. Three games is far too few to set a weight, and picks in one game move together. Being
 right on average is not an edge: a gap to the book is first a sign of something the model lacks.
+
+## Expected pace, tested and left out (2026-12-24)
+
+`pace.py`, date by date, on the games and lines of `projections.py`. A game's pace is guessed from both teams'
+earlier games and compared with the pace of the 20 games a player's averages come from. The guess is decent: it
+correlates 0.54 / 0.42 with the real pace (2025-26 / 2026-27) and misses by 3.4 / 3.3 possessions, where the
+league average misses by 4.1 / 3.6. It does not improve the projections. Change in Brier, minus is worse:
+
+| stat | scaled by pace | pace given to the boosters | scaled by the real pace (cannot be known) |
+|---|---|---|---|
+| pts | -0.00008 / -0.00004 | -0.00019 / -0.00044 | +0.00020 / +0.00009 |
+| reb | -0.00006 / +0.00002 | -0.00016 / -0.00001 | +0.00010 / -0.00002 |
+| ast | -0.00006 / -0.00008 | -0.00005 / -0.00010 | +0.00016 / +0.00008 |
+| fg3m | -0.00002 / -0.00001 | +0.00017 / -0.00016 | 0 / 0 |
+
+None passes the rule set beforehand (better in both seasons, 95% intervals excluding zero). Even the real pace is
+worth about 0.1% at best. For points, a team scores about 1% more for 1% more expected pace and its regulars
+roughly half that (0.55% [0.18, 0.91]), and the opponent effect that ships already holds it: against the shipped
+projection 0.01% is left [-0.33, 0.35]. Assists and threes ship without an opponent effect, and pace still gave no
+reliable gain; why was not worked out, nor for rebounds.
+
+In the slowest tenth of games scaling did lower the absolute error a little on every stat (pts by 0.007), but in the
+fastest tenth it raised it by more (pts 0.016). The projections run high at both ends (pts by 0.34 and 0.44,
+against 0.12 / 0.25 over each whole season), so any cut helps and any raise hurts: that is a lean, not pace.
 
 Rejected on evidence, do not rebuild:
 
