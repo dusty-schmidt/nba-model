@@ -4,7 +4,7 @@ NBA player stat projections for props betting and fantasy
 
 ## What it does
 
-Pulls NBA box scores and tracking stats (ESPN, and NBA.com through a headless browser) into a SQLite store, groups players into archetypes, and projects each player's next game with over/under probabilities. A mobile dashboard shows players, leaders, archetypes and projections. For the owner's props bets and fantasy picks.
+Pulls NBA box scores and tracking stats (NBA.com box scores from the sportsdataverse releases, checked against ESPN) into a SQLite store, groups players into archetypes, and projects each player's next game with over/under probabilities. A mobile dashboard shows players, leaders, archetypes and projections. For the owner's props bets and fantasy picks.
 
 The research behind every modelling choice, and the ideas rejected on evidence (do not rebuild
 them), is in `research/README.md`. Read it before changing the model.
@@ -34,13 +34,16 @@ a dev server changes the live dashboard too. The live service caches its fitted 
 so after a pull by hand run `docker restart nba-model-live` to show the new data. Elsewhere (GOB's copy, a
 cloud session) `data/` starts empty.
 
-- **NBA.com is what the dashboard and models read** (rows with `source='official'`). The refresh is
-  `uv run --group ingest python -m app.ingest.nba_official all`: finished seasons come from `raw/`,
-  the current one (`CURRENT` in that file; add the new season each October) is fetched every time.
-  The live service's `nba-model-pull` timer runs it daily.
+- **The daily source is the sportsdataverse data releases** (NBA.com box scores published on
+  GitHub, same player and game ids), checked against ESPN: `uv run --group ingest python -m
+  app.ingest.sdv_pull` (`backfill` for the two finished seasons). Its rows are `source='official'`,
+  which is what the dashboard and models read; it only adds rows. The live service's
+  `nba-model-pull` timer runs it daily.
+- **`app.ingest.nba_official`** scrapes NBA.com directly. NBA.com began refusing it on 2026-12-23;
+  nothing runs it now.
 - **ESPN** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`) is a
-  cross-check only: nothing on the dashboard reads its rows.
-- **NBA.com** blocks plain requests (Akamai), so these drive a real Chromium page:
+  by hand only: nothing on the dashboard reads the rows it writes.
+- **NBA.com** blocks plain requests (Akamai), so the direct scrapers drive a real Chromium page:
   `uv run --group ingest python -m app.ingest.<nba_official|advanced_pull|pt_pull|backfill_names>`.
   Only some Chromium builds pass; `CHROME_PATH` names one (`/usr/bin/chromium` works on
   mothership).
