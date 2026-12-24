@@ -21,7 +21,7 @@ import numpy as np
 
 from app import store
 from app.projections import service
-from app.projections.opponent import games, walk
+from app.projections.opponent import games as opponent_rows, walk
 from research.opptest import interval
 
 OPPONENT_K, EMPIRICAL = service.OPPONENT_K, service.EMPIRICAL
@@ -35,7 +35,7 @@ def predictions(con):
     effects = {}
     for stat, (k_opp, k_arch) in OPPONENT_K.items():
         effects[stat] = {}
-        walk(games(con, stat), k_opp, k_arch, effects[stat])
+        walk(opponent_rows(con, stat), k_opp, k_arch, effects[stat])
     months = sorted({g["date"][:7] for games in per.values() for g in games
                      if g["date"][:7] >= FIRST})
     out = {s: collections.defaultdict(list) for s in service.STATS}

@@ -114,3 +114,4 @@ def test_a_defense_that_has_given_up_more_than_expected_pushes_up(con):
         game(pid, pid * 100 + 10, "2026-01-10", "BOS", 20)
     con.commit()
     assert service.opponent.upcoming(con, "pts", 21, None, "BOS", 1, 1) > 0
+    assert service.opponent.upcoming(con, "pts", 21, 4, "BOS", 1, 1) > 0  # with an archetype

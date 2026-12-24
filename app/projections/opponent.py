@@ -38,7 +38,8 @@ def walk(rows, k_opp, k_arch, effects=None):
                 adjustment = o
                 if arch is not None:
                     a = effect((season, opp, arch), (season, "arch", arch), k_arch, o)
-                    out.append((season, date, base, base + o, base + a, float(value)))
+                    if value is not None:  # a game not yet played has no score
+                        out.append((season, date, base, base + o, base + a, float(value)))
                     adjustment = a
                 if effects is not None:
                     effects[(pid, date)] = adjustment
