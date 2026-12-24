@@ -4,6 +4,9 @@ prop_picks holds what the model said when a line was first saved, so nothing her
 hindsight. Results are read from the store each time: a stat corrected later corrects the score.
 A pick is a bet only if its value was VALUE or more. Every line, bet or not, tests whose odds were
 closer: the average squared miss (Brier score) of the model's chance and of DraftKings' without its cut.
+
+Beside the model are two made-up bettors, one taking every over and one every under, on the same saved
+lines. A line only one of them could take, or whose player the store doesn't know, is left out for both.
 """
 from app import names, store
 from app.bets import feed
@@ -12,15 +15,20 @@ from app.bets.service import STATS, VALUE, break_even
 SIZES = ((0.03, 0.05, "3 to 5"), (0.05, 0.10, "5 to 10"), (0.10, 9, "10 and up"))
 
 
-def _picks(con):
-    """Each saved pick with its game: (event, tip, home, away, stat, player, side, line, price,
-    other side's price, chance, gap)."""
-    return con.execute(
-        "select k.event_id, l.commence, l.home, l.away, k.stat, k.player, k.side, k.line, k.price, "
-        "case k.side when 'over' then l.under_price else l.over_price end, k.chance, k.gap "
-        "from prop_picks k join prop_lines l on l.event_id=k.event_id and l.stat=k.stat "
-        "and l.player=k.player and l.line=k.line and l.fetched_at=k.seen "
-        "group by k.event_id, k.stat, k.player").fetchall()
+def _lines(con):
+    """One saved line per player, stat and game, on every game the model has judged: the one its pick
+    was made on, or the first saved where it made none. (tip, home, away, stat, player, line, over
+    price, under price, side, chance, gap); the last three are None without a pick."""
+    found = {}
+    for event, *line in con.execute(
+            "select l.event_id, l.commence, l.home, l.away, l.stat, l.player, l.line, l.over_price, "
+            "l.under_price, k.side, k.chance, k.gap from prop_lines l left join prop_picks k "
+            "on k.event_id=l.event_id and k.stat=l.stat and k.player=l.player "
+            "where l.event_id in (select event_id from prop_picks) "
+            "and (k.seen is null or (l.fetched_at=k.seen and l.line=k.line)) "
+            "order by l.fetched_at, l.rowid"):
+        found.setdefault((event, line[3], line[4]), line)
+    return found.values()
 
 
 def _games(con):
@@ -39,6 +47,29 @@ def _tally(bets):
             "units": round(sum(b["units"] for b in bets), 2)}
 
 
+def _settle(side, line, price, actual):
+    """(result, units won) of a one-unit bet."""
+    if actual is None:
+        return "sat out", 0
+    if actual == line:
+        return "push", 0
+    return ("won", 1 / break_even(price) - 1) if (actual > line) == (side == "over") else ("lost", -1)
+
+
+def _record(label, bets):
+    """A bettor's record. Bets returned (sat out or a push) are not in what the prices needed."""
+    decided = [b for b in bets if b["result"] in ("won", "lost")]
+    won = sum(b["result"] == "won" for b in decided)
+    return {"label": label, "bets": len(bets), "won": won, "lost": len(decided) - won,
+            "returned": len(bets) - len(decided), "needed": round(sum(b["need"] for b in decided), 1),
+            "units": round(sum(b["units"] for b in decided), 2)}
+
+
+def _bettor(label, bets):
+    by_stat = [_record(stat, [b for b in bets if b["stat"] == stat]) for stat in STATS]
+    return {**_record(label, bets), "stat": [g for g in by_stat if g["bets"]]}
+
+
 def _group(bets, key, labels):
     found = [{"label": label, **_tally([b for b in bets if key(b) == label])} for label in labels]
     return [g for g in found if g["n"]]
@@ -51,26 +82,35 @@ def _size(bet):
 def card():
     con = store.connect()
     abbrev, people, games = names.teams(con), names.players(con), _games(con)
-    bets, waiting, misses = [], 0, []
-    for _, tip, home, away, stat, player, side, line, price, other, chance, gap in _picks(con):
+    bets, blind, waiting, left_out, misses = [], {"over": [], "under": []}, 0, 0, []
+    for tip, home, away, stat, player, line, over, under, side, chance, gap in _lines(con):
         night = feed.game_date(tip)
         game = games.get((night, abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])))
+        value = gap is not None and gap >= VALUE
         if game is None:
-            waiting += gap >= VALUE
+            waiting += value
             continue
         ids = people.get(names.plain(player), [])
         played = con.execute(
             f"select {stat} from game_logs where source='official' and game_id=? "
             f"and espn_id in ({','.join('?' * len(ids))})", (game, *ids)).fetchone()
         actual = played and played[0]
-        result = "sat out" if actual is None else "push" if actual == line else \
-            "won" if (actual > line) == (side == "over") else "lost"
+        prices = {"over": over, "under": under}
+        if None in prices.values() or not ids:
+            left_out += 1
+        else:
+            for each, price in prices.items():
+                result, units = _settle(each, line, price, actual)
+                blind[each].append({"stat": stat, "need": break_even(price), "result": result, "units": units})
+        if side is None:
+            continue
+        price, other = prices[side], prices["under" if side == "over" else "over"]
         need = break_even(price)
+        result, units = _settle(side, line, price, actual)
         if result in ("won", "lost") and other is not None:
             book = need / (need + break_even(other))
             misses.append(((chance - (result == "won")) ** 2, (book - (result == "won")) ** 2))
-        if gap >= VALUE:
-            units = 1 / need - 1 if result == "won" else -1 if result == "lost" else 0
+        if value:
             bets.append({"night": night, "name": player, "stat": stat, "side": side, "line": line,
                          "price": price, "gap": gap, "chance": chance, "need": need, "actual": actual,
                          "result": result, "units": units})
@@ -82,6 +122,11 @@ def card():
             {k: b[k] for k in ("name", "stat", "side", "line", "price", "gap", "actual", "result")}
             for b in sorted(here, key=lambda b: -b["gap"])]})
     return {"total": _tally(decided), "waiting": waiting, "returned": len(bets) - len(decided),
+            "bettors": [_bettor("every over", blind["over"]), _bettor("every under", blind["under"]),
+                        _bettor("model's picks", bets),
+                        *(_bettor(f"model's {side}s", [b for b in bets if b["side"] == side])
+                          for side in ("over", "under"))],
+            "left_out": left_out,
             "groups": {"stat": _group(decided, lambda b: b["stat"], STATS),
                        "side": _group(decided, lambda b: b["side"], ("over", "under")),
                        "size": _group(decided, _size, [s[2] for s in SIZES])},

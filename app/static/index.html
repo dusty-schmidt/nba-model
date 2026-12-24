@@ -308,7 +308,7 @@ const LONG={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes',over:'overs'
 const units=u=>'<span class="'+(u>0?'over':u<0?'under':'sub')+'">'+(u>0?'+':'')+u.toFixed(1)+'</span>';
 async function loadScore(){try{drawScore(await api('/api/bets/score'))}catch(e){$('#b-score').innerHTML='<div class="card sub">Scorecard: '+esc(e.message)+'</div>'}}
 function drawScore(d){const t=d.total,wait=d.waiting?d.waiting+(d.waiting===1?' pick is':' picks are')+' waiting for the game to finish.':'';
- if(!t.n){$('#b-score').innerHTML='<div class="card"><div class="nm">Scorecard</div><div class="sub">No value picks scored yet. '+wait+'</div></div>';return}
+ if(!t.n){$('#b-score').innerHTML='<div class="card"><div class="nm">Scorecard</div><div class="sub">No value picks scored yet. '+wait+'</div></div>'+bettorsCard(d);return}
  // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
  const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
  const row=(l,g)=>'<tr><td>'+l+'</td><td><b>'+g.won+'</b> of '+g.n+'</td><td>'+g.needed.toFixed(1)+'</td><td>'+g.expected.toFixed(1)+'</td><td>'+units(g.units)+'</td></tr>';
@@ -319,7 +319,18 @@ function drawScore(d){const t=d.total,wait=d.waiting?d.waiting+(d.waiting===1?' 
  if(d.lines.n)h+='<div class="note">Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.</div>';
  h+='<div class="note">"Needed" is how many wins the prices take to break even, "model" how many it expected. A unit is one bet of the same size.'+(d.returned?' '+d.returned+(d.returned===1?' pick was':' picks were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.</div></details>';
  h+=d.nights.map(n=>'<details><summary class="sub" style="cursor:pointer;padding:6px 0">'+nightName(n.night)+' · won '+n.won+' of '+n.n+'</summary><div class="scroll"><table><tr><th>pick</th><th>result</th><th>got</th><th>value</th></tr>'+n.picks.map(p=>'<tr><td><span class="nm">'+esc(p.name)+'</span><div class="sub">'+p.side+' '+p.line+' '+LONG[p.stat]+' '+odds(p.price)+'</div></td><td class="'+(p.result==='won'?'over':p.result==='lost'?'under':'sub')+'">'+p.result+'</td><td>'+(p.actual==null?'–':p.actual)+'</td><td>'+(100*p.gap).toFixed(1)+'</td></tr>').join('')+'</table></div></details>').join('');
- $('#b-score').innerHTML=h+'</div>'}
+ $('#b-score').innerHTML=h+'</div>'+bettorsCard(d)}
+// Two made-up bettors, one on every over and one on every under, against the model's own picks.
+function bettorsCard(d){const by=Object.fromEntries(d.bettors.map(b=>[b.label,b])),over=by['every over'],under=by['every under'];
+ const top='<div class="card"><div class="nm">Betting blind</div><div class="sub">$10 on every over, or on every under, whatever the model says</div>';
+ if(!over.bets)return top+'<div class="sub" style="margin-top:8px">Starts when the first games finish.</div></div>';
+ const pct=(w,g)=>g.won+g.lost?Math.round(100*w/(g.won+g.lost))+'%':'–',money=u=>'<span class="'+(u>0?'over':u<0?'under':'sub')+'">'+(u<0?'-':u>0?'+':'')+'$'+Math.abs(10*u).toFixed(0)+'</span>';
+ const row=(l,g)=>'<tr><td>'+esc(l)+'</td><td>'+g.won+'-'+g.lost+'-'+g.returned+'</td><td><b>'+pct(g.won,g)+'</b></td><td>'+pct(g.needed,g)+'</td><td>'+money(g.units)+'</td></tr>';
+ const table=rows=>'<div class="scroll"><table><tr><th></th><th>W-L-ret</th><th>won</th><th>needed</th><th>$</th></tr>'+rows+'</table></div>',title=t=>'<tr><td colspan="5" class="sub" style="padding-top:12px">'+t+'</td></tr>';
+ const gap=10*(under.units-over.units),lead=Math.abs(gap)<.5?'The two are level.':'Every '+(gap>0?'under':'over')+' is ahead by <b>$'+Math.abs(gap).toFixed(0)+'</b>.';
+ return top+'<div style="margin:8px 0 4px">'+lead+'</div>'+table(['every over','every under',"model's picks"].map(l=>row(l,by[l])).join('')+title('overs: the model against all')+row("model's overs",by["model's overs"])+row('every over',over)+title('unders: the model against all')+row("model's unders",by["model's unders"])+row('every under',under))
+  +'<details><summary class="sub" style="cursor:pointer;padding:10px 0 4px">by stat</summary>'+table(over.stat.map(s=>title(LONG[s.label])+['every over','every under',"model's picks"].map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join(''))+'</details>'
+  +'<div class="note">Both take the same '+over.bets+' lines, at the line and price the model was judged on. "ret" is returned: the player sat out or landed on the line. "needed" is how often those prices must win to break even.'+(d.left_out?' '+d.left_out+(d.left_out===1?' line was':' lines were')+' left out: only one side had a price, or the player is not in the store.':'')+'</div></div>'}
 $('#b-stat').onchange=$('#b-night').onchange=()=>loadBets();
 $('#b-get').onclick=()=>loadBets(true);
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}

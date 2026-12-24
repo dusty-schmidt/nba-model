@@ -77,7 +77,8 @@ or removing a feature touches one place.
   (`/api/bets?stat=&night=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off;
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
-  tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight.
+  tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
+  made-up bettors who take every over and every under on the same lines.
 - `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
   fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
   in `injury_lists`. With neither, projections ignore absences rather than guess.

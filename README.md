@@ -78,6 +78,18 @@ amount on each at the first line and price saved. It starts with the December 25
 Rebounds and assists are scored by themselves. Points and threes count only on nights you tap **get
 latest lines** for them.
 
+### Betting blind
+
+Under the scorecard, two made-up bettors put $10 on every line saved: one always takes the over, one
+always the under. They show whether unders really do better, and whether the model adds anything.
+
+- Both take the same lines, at the line and price the model was judged on, starting with the
+  December 25, 2026 games. A line with a price on only one side is left out for both.
+- **W-L-ret** is won, lost and returned (sat out, or landed exactly on the line).
+- Compare **model's unders** with **every under**. If the model's don't win by more, it is only finding
+  the lean toward unders, not better bets. The same goes for overs.
+- One of them beating the other is not a profit: look at the dollars, and at won against needed.
+
 ## Browse the table
 
 **Players** is one table of everyone. Tap a heading to sort by it, and again to flip the order. Swipe

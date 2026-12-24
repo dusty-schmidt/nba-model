@@ -83,3 +83,65 @@ def test_players_added_after_the_first_lines_are_picked_up_before_tip_off(league
     watch.run(league)
     assert league.execute("select player, line from prop_picks where stat='reb' order by 1").fetchall() == \
         [("Late Man", 10.5), ("Luka Doncic", 9.5)]  # the first line stays the one judged
+
+
+def bettors(client):
+    return {b["label"]: b for b in score(client)["bettors"]}
+
+
+def test_two_bettors_take_every_over_and_every_under(league, client, web):  # noqa: F811
+    # Both average 8: the model bets both unders, and Jones goes over.
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    assert bettors(client)["every over"]["bets"] == 0  # nothing until the game is over
+    finish(league, luka=7, jones=12)
+    found = bettors(client)
+    over, under = found["every over"], found["every under"]
+    assert (over["bets"], over["won"], over["lost"], over["returned"]) == (2, 1, 1, 0)
+    assert over["units"] == pytest.approx(1.2 - 1)
+    assert over["needed"] == pytest.approx(110 / 210 + 100 / 220, abs=0.06)
+    assert (under["won"], under["lost"]) == (1, 1)
+    assert under["units"] == pytest.approx(100 / 110 - 1, abs=0.01)
+    assert [(g["label"], g["bets"]) for g in over["stat"]] == [("reb", 2)]
+    # The model's own bets, counted the same way.
+    assert found["model's picks"]["units"] == found["model's unders"]["units"] == under["units"]
+    assert found["model's overs"]["bets"] == 0
+
+
+def test_both_bettors_get_their_money_back_on_the_same_lines(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 11, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    finish(league, luka=11)
+    found = bettors(client)
+    for label in ("every over", "every under"):
+        assert (found[label]["bets"], found[label]["returned"], found[label]["units"]) == (2, 2, 0)
+
+
+def test_every_line_is_bet_even_where_the_model_sees_no_value(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 8.5, -125, -170))
+    finish(league, luka=7, jones=12)
+    found = bettors(client)
+    assert (found["every over"]["bets"], found["every under"]["bets"], found["model's picks"]["bets"]) == (2, 2, 1)
+
+
+def test_lines_only_one_bettor_could_take_are_left_out_for_both(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, None, -110), ("Derrick Jones", 10.5, 120, -140),
+          ("Nobody Known", 4.5, -110, -110))
+    finish(league, luka=7, jones=12)
+    found = bettors(client)
+    assert (found["every over"]["bets"], found["every under"]["bets"]) == (1, 1)
+    assert score(client)["left_out"] == 2
+
+
+def test_the_bettors_use_the_line_the_model_was_judged_on(league, client, web, monkeypatch):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    at(monkeypatch, datetime(2026, 1, 21, 1, 30, tzinfo=timezone.utc))
+    picks(client, web, ("Luka Doncic", 6.5, -110, -110))
+    finish(league, luka=7)
+    found = bettors(client)
+    assert (found["every under"]["bets"], found["every under"]["won"]) == (1, 1)
+
+
+def test_nights_from_before_the_scorecard_do_not_count(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    league.execute("delete from prop_picks")
+    finish(league, luka=7)
+    assert bettors(client)["every over"]["bets"] == 0
