@@ -149,9 +149,14 @@ Strategy is the walk-forward winner from `research/projections.py`:
 | spread | player's own residual sd, shrunk to archetype (K=25) | pooled Brier 0.1711 vs 0.1773 naive = 3.5% better calibration |
 | tails, fg3m | empirical archetype residual distribution | best in row: Brier 0.1638 |
 
+Changed 2026-12-23: the live card now uses the newest game, averages home and away (the store has
+no schedule), uses the empirical tails for fg3m as the table says, and reads "over 25" as 26 or
+more. The figures above are from the backtest and were not rerun.
+
 Rejected on evidence, do not rebuild:
 
-- **Opponent and opponent x archetype adjustments.** Walk-forward over 38,527
+- **Opponent and opponent x archetype adjustments.** (Needs a retest: `opptest.py` goes player by
+  player, not by date, so it is not truly walk-forward.) Walk-forward over 38,527
   player-games: roll20 4.928 MAE, +opponent 4.922, +archetype 4.924. The
   archetype layer loses to the plain one; all opponent adjustment together is
   worth ~0.1%. Split-half reliability of archetype-specific defensive ratings

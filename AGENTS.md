@@ -31,14 +31,19 @@ There is one copy, the live service's: `~/lab/services/nba-model/data` on mother
 hourly with the rest of `/home/ds`. The desk clone's `.env` sets `DATA_DIR` to it, so pulls and
 research read and write the same store the dashboard shows. That means an archetype re-fit from
 a dev server changes the live dashboard too. The live service caches its fitted models in memory,
-so after a pull run `docker restart nba-model-live` to show the new data. Elsewhere (GOB's copy, a
+so after a pull by hand run `docker restart nba-model-live` to show the new data. Elsewhere (GOB's copy, a
 cloud session) `data/` starts empty.
 
-- **ESPN** is the backbone (fast public JSON): `uv run python -m app.ingest.pull_player "<name or
-  espn id>" [season...]`.
+- **NBA.com is what the dashboard and models read** (rows with `source='official'`). The refresh is
+  `uv run --group ingest python -m app.ingest.nba_official all`: finished seasons come from `raw/`,
+  the current one (`CURRENT` in that file; add the new season each October) is fetched every time.
+  The live service's `nba-model-pull` timer runs it daily.
+- **ESPN** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`) is a
+  cross-check only: nothing on the dashboard reads its rows.
 - **NBA.com** blocks plain requests (Akamai), so these drive a real Chromium page:
   `uv run --group ingest python -m app.ingest.<nba_official|advanced_pull|pt_pull|backfill_names>`.
-  Only some Chromium builds pass; `CHROME_PATH` names one (see `app/ingest/nba_official.py`).
+  Only some Chromium builds pass; `CHROME_PATH` names one (`/usr/bin/chromium` works on
+  mothership).
 - **Archetypes** are refitted with `uv run python -m app.archetypes.service scan|optimize|assign [k]`
   (or from the dashboard's Archetypes tab).
 
