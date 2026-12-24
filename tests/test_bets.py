@@ -4,7 +4,6 @@ import json
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
-import numpy as np
 import pytest
 
 from app import store
@@ -19,11 +18,9 @@ TIP = "2026-01-21T03:00:00Z"
 
 @pytest.fixture(autouse=True)
 def quiet(monkeypatch):
-    """No real clock, network or fitted models. Every projection misses evenly by up to 5."""
-    even = {s: {-1: np.linspace(-5, 5, projections.EMP_MIN)} for s in projections.STATS}
+    """No real clock, network or fitted models: projections are the last-20 average."""
     monkeypatch.setattr(projections, "_cache", {
-        "ready": True, "models": {}, "player_resid": {}, "emp": even,
-        "arch_sd": {s: {-1: 5.0} for s in projections.STATS}})
+        "ready": True, "models": {}, "spread": {}})
     monkeypatch.setattr(projections.opponent, "upcoming", lambda *a: {})
     monkeypatch.setattr(feed, "now", lambda: NOW)
     monkeypatch.setattr(matchups, "today", lambda: "2026-01-20")
@@ -100,7 +97,7 @@ def test_the_better_side_is_priced_against_its_break_even(league, client, web):
     web.odds["e1"] = odds(("Luka Doncic", 9.5, -110, -110))
     (bet,) = bets(client)["bets"]
     assert (bet["name"], bet["side"], bet["line"], bet["price"]) == ("Luka Dončić", "under", 9.5, -110)
-    assert bet["chance"] == pytest.approx(0.65, abs=0.01)  # projected 8, misses within 5
+    assert bet["chance"] == pytest.approx(0.717, abs=0.01)  # Poisson, averaging 8
     assert bet["need"] == pytest.approx(0.524, abs=0.001)
     assert bet["gap"] == pytest.approx(bet["chance"] - bet["need"], abs=0.002)
     assert (bet["last10"], bet["last20"], bet["games"]) == (10, 15, 15)
@@ -114,7 +111,7 @@ def test_the_biggest_gap_comes_first(league, client, web):
 def test_a_whole_number_line_can_push(league, client, web):
     web.odds["e1"] = odds(("Luka Doncic", 8, 100, 100))
     (bet,) = bets(client)["bets"]
-    assert bet["chance"] == pytest.approx(0.5, abs=0.01)  # of the bets that don't push
+    assert bet["chance"] == pytest.approx(0.526, abs=0.01)  # of the bets that don't push
 
 
 def test_a_line_with_one_side_only(league, client, web):

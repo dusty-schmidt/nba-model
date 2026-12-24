@@ -140,7 +140,8 @@ unchanged.
 
 `app/projections/service.py` + `/api/prob/<pid>` + the Project tab's over/under card.
 
-Strategy is the walk-forward winner from `research/projections.py`:
+The first version (the mean and spread have since been replaced; see "Better odds and
+projections" below) was the walk-forward winner from `research/projections.py`:
 
 | layer | choice | evidence |
 |---|---|---|
@@ -174,9 +175,36 @@ Retest of the card as it ships (`projections.py`, 2026-12-23; month by month fro
 | fg3m | 0.22435 | 0.22435 | | | | venue |
 
 The normal curve overstated overs for points, rebounds and assists by 4 to 7 points; real misses
-fix most of it. Known and not yet fixed: three-point odds above 60% are far too high (62% said, 51%
-happened), and the Best bets tab warns about them. No sportsbook lines were tested. The older figures above are from the
+fix most of it. No sportsbook lines were tested. The older figures above are from the
 first build.
+
+Better odds and projections (2026-12-23, later the same day). The card's odds came from the real
+misses of a player's archetype, whatever the player's size: a 0.5-threes-a-game big borrowed the
+misses of bigs who never shoot, and likely overs came out far too high (threes: 93% said, 70%
+happened). The test above missed it because it only scored the line nearest the projection. Two
+changes, chosen on 2025-26 and then checked on 2026-27 (both seasons had been looked at before, so
+that is a check, not a clean holdout). Brier over three fixed lines a game, players averaging 15+
+minutes; every gain's 95% interval (resampling dates) excludes zero:
+
+| stat | season | before | + spread by size (negative binomial) | + usage and rest (ships) |
+|---|---|---|---|---|
+| pts | 2025-26 | 0.22548 | 0.22436 | 0.22317 |
+| pts | 2026-27 | 0.22600 | 0.22269 | 0.21897 |
+| reb | 2025-26 | 0.22838 | 0.22745 | 0.22574 |
+| reb | 2026-27 | 0.22671 | 0.22581 | 0.22249 |
+| ast | 2025-26 | 0.21742 | 0.21453 | 0.21404 |
+| ast | 2026-27 | 0.21583 | 0.21249 | 0.20991 |
+| fg3m | 2025-26 | 0.18749 | 0.18449 | 0.18109 |
+| fg3m | 2026-27 | 0.18783 | 0.18337 | 0.17782 |
+
+Also tried: the outcomes of the 1,500 nearest projections instead of a negative binomial (about as
+good on 2026-27, worse on 2025-26). Adding the usual minutes and production of absent teammates helped again on every stat (pts
+0.22073 / 0.21732), but used who actually sat out, so live use needs an injury feed.
+
+`projections.py` now scores the shipped code at lines around the last-20 average, which stay put
+when the model changes. Its scores, to beat next time (2025-26 / 2026-27): pts 0.21928 / 0.21315,
+reb 0.22169 / 0.21604, ast 0.21292 / 0.20681, fg3m 0.18107 / 0.17774. The two tables above and this
+list use different lines, so compare only within each.
 
 Rejected on evidence, do not rebuild:
 

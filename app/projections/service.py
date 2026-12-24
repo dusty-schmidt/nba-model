@@ -1,120 +1,174 @@
 """Live over/under probabilities for a player's next game.
 
-Implements the strategy validated walk-forward in research/projections.py:
+Tested walk-forward by research/projections.py, which calls this same code:
 
-  mean    gradient boosting on strictly-prior-game features for
-          pts/reb/ast; plain 20-game rolling mean for fg3m, where the
-          booster fitted shot noise and lost to the rolling mean
-  spread  the player's own residual sd against the rolling mean,
-          shrunk toward their archetype's pooled residual sd
-          (K=25 pseudo-games)
-  tails   the archetype's real misses; a normal curve only if it has too few
+  mean    the last-20 average plus what gradient boosting expects on top of it, from the
+          player's earlier games only: form, usage, minutes and rest (FEATURES)
   next    venue from the schedule; opponent x archetype effect on pts and reb
+  spread  how far past projections of the same size missed, whoever they were for
+  chance  a negative binomial with that mean and spread: whole numbers, never below zero
 
-Models train once over all available history and are cached in
-process. Live projection may use full history; only the backtest has
-to stay blind.
+Models train once over all available history and are cached in process. Live projection may use
+full history; only the backtest has to stay blind.
 """
 import collections
 import math
 import threading
 import unicodedata
-from statistics import NormalDist
+from datetime import date, timedelta
 
 import numpy as np
+from scipy.stats import nbinom
 from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import GroupKFold
 
 from app import store
 from app.matchups import service as matchups
 from app.projections import opponent
 
-ND = NormalDist()
 WINDOW = 20
+LONG = 60
 MIN_PRIOR = 10
-K_SD = 25.0
-EPS = 1e-3
-EMP_MIN = 200
+LEAST = 0.02  # a projection is never quite zero
 # Passed research/projections.py for these stats.
 OPPONENT_K = {"pts": (200, 400), "reb": (800, 200)}  # (k_opp, k_arch) from research/opptest.py
 STATS = ("pts", "reb", "ast", "fg3m")
-LEARNED = {"pts": True, "reb": True, "ast": True, "fg3m": False}
+FEATURES = (
+    "last20", "last10", "last5", "sd20", "trend", "mins20", "mins5", "mins1", "home", "arch",
+    "season", "last60", "season_games", "rate_x_mins5", "rate_x_mins3", "rate_x_mins20",
+    "fga_per_min", "fg3a_per_min", "fta_per_min", "fga_last5", "fg3a_last5", "fta_last5",
+    "threes_from_attempts", "mins_sd", "mins3", "days_off", "back_to_back", "games_in_7_days")
 
 _lock = threading.Lock()
 _cache = {}
 
 
-def _features(hist, stat, arch, home):
-    """Feature row identical to projections.features()."""
-    values = np.array([h[stat] for h in hist[-WINDOW:]], dtype=float)
-    mins = np.array([h["mins"] for h in hist[-WINDOW:]], dtype=float)
-    roll20 = float(values.mean())
-    roll10 = float(values[-10:].mean()) if len(values) >= 10 else roll20
-    roll5 = float(values[-5:].mean()) if len(values) >= 5 else roll20
-    sd20 = float(values.std(ddof=1)) if len(values) > 2 else 0.0
-    return [
-        roll20, roll10, roll5, sd20, roll5 - roll20,
-        float(mins.mean()), float(mins[-5:].mean()), float(mins[-1]),
-        float(bool(home)), float(arch),
-    ], roll20
+def features(games, stat, upcoming=None):
+    """One row of FEATURES for each game after the first MIN_PRIOR, from the games before it
+    only. `upcoming` ({"date", "season", "home"}) adds a last row for a game not yet played."""
+    n = len(games)
+    rows = games + [upcoming] if upcoming else games
+    i = np.arange(MIN_PRIOR, len(rows))
+    if not len(i):
+        return np.empty((0, len(FEATURES)))
+
+    def column(key):
+        return np.array([g[key] for g in games], dtype=float)
+
+    def before(values, k):
+        """Sum of the up to k values before each game, and how many there were."""
+        total = np.concatenate([[0.0], np.cumsum(values)])
+        start = np.maximum(i - k, 0)
+        return total[i] - total[start], i - start
+
+    def mean(values, k):
+        total, count = before(values, k)
+        return total / count
+
+    def sd(values, k, ddof):
+        total, count = before(values, k)
+        squares, _ = before(values * values, k)
+        return np.sqrt(np.maximum(squares - total * total / count, 0) / (count - ddof))
+
+    value, mins = column(stat), column("mins")
+    fga, fg3a, fta = column("fga"), column("fg3a"), column("fta")
+    days = np.array([date.fromisoformat(g["date"][:10]).toordinal() for g in rows])
+    seasons = np.array([g["season"] for g in rows])
+    last20, last60 = mean(value, WINDOW), mean(value, LONG)
+    opened = np.searchsorted(seasons, seasons[i])  # the player's first game of that season
+    total = np.concatenate([[0.0], np.cumsum(value)])
+    played = i - opened
+    long_mins = before(mins, LONG)[0]
+    rate = before(value, LONG)[0] / long_mins
+    threes = np.zeros(len(i))
+    if stat == "fg3m":  # recent attempts at a long-run percentage pulled toward the league's 35%
+        percentage = (before(value, LONG)[0] + 0.35 * 60) / (before(fg3a, LONG)[0] + 60)
+        threes = mean(fg3a, WINDOW) * percentage
+    days_off = np.minimum(days[i] - days[i - 1], 30)
+    week = np.minimum(i - np.searchsorted(days[:n], days[i] - 7), 5)
+    return np.column_stack([
+        last20, mean(value, 10), mean(value, 5), sd(value, WINDOW, 1), mean(value, 5) - last20,
+        mean(mins, WINDOW), mean(mins, 5), mins[i - 1],
+        [float(bool(rows[k]["home"])) for k in i], np.full(len(i), float(games[-1]["arch"])),
+        (total[i] - total[opened] + 5 * last60) / (played + 5), last60, played,
+        rate * mean(mins, 5), rate * mean(mins, 3), rate * mean(mins, WINDOW),
+        before(fga, LONG)[0] / long_mins, before(fg3a, LONG)[0] / long_mins,
+        before(fta, LONG)[0] / long_mins, mean(fga, 5), mean(fg3a, 5), mean(fta, 5),
+        threes, sd(mins, WINDOW, 0), mean(mins, 3), days_off, days_off == 1, week])
 
 
 def _load(con):
     rows = con.execute("""
         select l.espn_id, l.game_date, l.home_away, l.minutes,
-               l.pts, l.reb, l.ast, l.fg3m, a.arch
+               l.pts, l.reb, l.ast, l.fg3m, a.arch, l.season, l.fga, l.fg3a, l.fta
         from game_logs l
         left join player_archetypes a on a.espn_id = l.espn_id
         where l.source='official' and l.minutes > 0
         order by l.espn_id, l.game_date
     """).fetchall()
     per = collections.defaultdict(list)
-    for pid, date, ha, mins, pts, reb, ast, fg3m, arch in rows:
+    for pid, day, ha, mins, pts, reb, ast, fg3m, arch, season, fga, fg3a, fta in rows:
         per[pid].append({
-            "date": date,
+            "date": day,
+            "season": season,
             "home": ha == "H",
             "mins": float(mins or 0.0),
             "pts": float(pts or 0.0),
             "reb": float(reb or 0.0),
             "ast": float(ast or 0.0),
             "fg3m": float(fg3m or 0.0),
+            "fga": float(fga or 0.0),
+            "fg3a": float(fg3a or 0.0),
+            "fta": float(fta or 0.0),
             "arch": -1 if arch is None else int(arch),
         })
     return per
 
 
+def _booster():
+    return HistGradientBoostingRegressor(max_iter=150, learning_rate=0.06, max_depth=4,
+                                         min_samples_leaf=40, random_state=42)
+
+
+def spread_curve(projected, actual, bins=25):
+    """How the size of a projection's misses grows with the projection: a smooth line through
+    bins of similar projections."""
+    order = np.argsort(projected)
+    groups = [g for g in np.array_split(order, bins) if len(g)]
+    size = np.array([projected[g].mean() for g in groups])
+    miss = np.array([((actual[g] - projected[g]) ** 2).mean() for g in groups])
+    return np.polyfit(np.log(size), np.log(miss), 2), size[0], size[-1]
+
+
+def spread(curve, mean):
+    """The typical miss at this projection. Never tighter than chance alone would give."""
+    least = mean * 1.02
+    if curve is None:
+        return math.sqrt(least)
+    line, low, high = curve
+    inside = min(max(mean, low), high)  # past the sizes seen, grow in proportion
+    return math.sqrt(max(math.exp(np.polyval(line, math.log(inside))) * mean / inside, least))
+
+
 def fit(per):
-    """Boosters and pooled residual statistics from {player: games, oldest first}."""
-    out = {"models": {}, "arch_sd": {}, "emp": {}, "player_resid": {}}
+    """Boosters and spreads from {player: games, oldest first}."""
+    out = {"models": {}, "spread": {}}
     for stat in STATS:
-        X, y = [], []
-        sq = collections.defaultdict(float)
-        n = collections.defaultdict(int)
-        emp = collections.defaultdict(list)
-        for pid, games in per.items():
-            hist = []
-            resid = []
-            for g in games:
-                if len(hist) >= MIN_PRIOR:
-                    feats, roll20 = _features(hist, stat, g["arch"], g["home"])
-                    r = g[stat] - roll20
-                    X.append(feats)
-                    y.append(r)
-                    sq[g["arch"]] += r * r
-                    n[g["arch"]] += 1
-                    emp[g["arch"]].append(r)
-                    resid.append(r)
-                hist.append(g)
-            if len(resid) >= 5:
-                out["player_resid"][(pid, stat)] = resid[-400:]
-        if LEARNED[stat] and len(X) >= 1000:
-            model = HistGradientBoostingRegressor(
-                max_iter=150, learning_rate=0.06, max_depth=4,
-                min_samples_leaf=40, random_state=42)
-            model.fit(np.array(X, dtype=float), np.array(y, dtype=float))
-            out["models"][stat] = model
-        out["arch_sd"][stat] = {a: float(np.sqrt(sq[a] / n[a])) for a in n if n[a] >= 20}
-        out["emp"][stat] = {a: np.sort(np.array(v, dtype=float))
-                            for a, v in emp.items() if len(v) >= EMP_MIN}
+        parts = [(pid, features(games, stat), [g[stat] for g in games[MIN_PRIOR:]])
+                 for pid, games in per.items() if len(games) > MIN_PRIOR]
+        if sum(len(y) for _, _, y in parts) < 1000:
+            continue
+        X = np.concatenate([x for _, x, _ in parts])
+        actual = np.concatenate([y for _, _, y in parts])
+        who = np.repeat([pid for pid, _, _ in parts], [len(y) for _, _, y in parts])
+        extra = actual - X[:, 0]
+        out["models"][stat] = _booster().fit(X, extra)
+        # Misses on games a model was fitted to look too small, so measure them on players
+        # each model has not seen.
+        projected = np.empty(len(actual))
+        for seen, unseen in GroupKFold(5).split(X, groups=who):
+            projected[unseen] = X[unseen, 0] + _booster().fit(X[seen], extra[seen]).predict(X[unseen])
+        out["spread"][stat] = spread_curve(np.maximum(projected, LEAST), actual)
     return out
 
 
@@ -128,33 +182,10 @@ def train(con):
         return _cache
 
 
-def estimate(c, stat, items):
-    """[(mean, spread)] for items of (player, games so far, archetype, home). Home None means
-    the venue is unknown: average home and away."""
-    rows, bases = [], []
-    for _, history, arch, home in items:
-        for venue in ((False, True) if home is None else (home, home)):
-            feats, roll20 = _features(history, stat, arch, venue)
-            rows.append(feats)
-        bases.append(roll20)
-    if stat in c["models"] and rows:
-        learned = c["models"][stat].predict(np.array(rows, dtype=float)).reshape(-1, 2).mean(1)
-    else:
-        learned = np.zeros(len(items))
-    out = []
-    for (pid, _, arch, _), base, extra in zip(items, bases, learned):
-        arch_sd = c["arch_sd"][stat].get(arch)
-        if arch_sd is None and c["arch_sd"][stat]:
-            arch_sd = float(np.median(list(c["arch_sd"][stat].values())))
-        arch_sd = arch_sd or 1.0
-        resid = c["player_resid"].get((pid, stat))
-        if resid and len(resid) >= 5:
-            w = len(resid) / (len(resid) + K_SD)
-            sd = float(np.sqrt(w * float(np.var(resid, ddof=1)) + (1.0 - w) * arch_sd * arch_sd))
-        else:
-            sd = arch_sd
-        out.append((float(base + extra), sd))
-    return out
+def expect(c, stat, X):
+    """The projection for each row of features."""
+    model = c["models"].get(stat)
+    return X[:, 0] + (model.predict(X) if model else 0.0)
 
 
 def resolve(con, name):
@@ -210,11 +241,21 @@ def project_many(con, pids, stats=STATS):
                 for pid, r in out.items() if r["next"]]
         if asks and stat in OPPONENT_K:
             shifts = opponent.upcoming(con, stat, asks, *OPPONENT_K[stat])
-        items = [(pid, r["log"], r["arch"], r["next"]["ha"] == "H" if r["next"] else None)
-                 for pid, r in out.items()]
-        for (pid, *_), (proj, sd) in zip(items, estimate(c, stat, items)):
+        rows = []
+        for r in out.values():
+            last = r["log"][-1]
+            # With no game on the schedule: average home and away, two days after the last one.
+            day = r["next"]["date"] if r["next"] else \
+                (date.fromisoformat(last["date"][:10]) + timedelta(days=2)).isoformat()
+            for home in ([r["next"]["ha"] == "H"] * 2 if r["next"] else (False, True)):
+                rows.append(features(r["log"], stat, {
+                    "date": day, "season": last["season"], "home": home})[-1])
+        means = expect(c, stat, np.array(rows)).reshape(-1, 2).mean(1)
+        for (pid, r), mean in zip(out.items(), means):
             shift = shifts.get(pid, 0.0)
-            out[pid]["stats"][stat] = {"proj": proj + shift, "sd": sd, "shift": shift}
+            proj = max(float(mean) + shift, LEAST)
+            r["stats"][stat] = {"proj": proj, "sd": spread(c["spread"].get(stat), proj),
+                                "shift": shift}
     return out
 
 
@@ -222,22 +263,16 @@ def project(con, pid):
     return project_many(con, [pid]).get(pid)
 
 
-def chance_over(con, res, stat, line):
-    """P(over the line) from a projection. Stats are whole numbers, so "over 25" means 26 or
-    more: read it at 25.5. Misses are lopsided, so use the archetype's real ones."""
-    d = res["stats"][stat]
-    return p_over(d["proj"], d["sd"], math.floor(line) + 0.5,
-                  train(con)["emp"][stat].get(res["arch"]))
+def chance_over(res, stat, line):
+    """P(over the line) from a projection."""
+    return p_over(res["stats"][stat]["proj"], res["stats"][stat]["sd"], line)
 
 
-def p_over(mu, sd, line, emp=None):
-    """P(stat > line) from a normal, or an empirical residual sample."""
-    if emp is not None and len(emp) >= EMP_MIN:
-        return float((emp > (line - mu)).mean())
-    if not sd or sd <= 0:
-        return 0.5
-    return 1.0 - ND.cdf((line - mu) / sd)
-
+def p_over(mean, sd, line):
+    """P(stat > line). Stats are whole numbers, so "over 25" means 26 or more."""
+    variance = max(sd * sd, mean * 1.02)
+    r = mean * mean / (variance - mean)
+    return float(nbinom.sf(math.floor(line), r, r / (r + mean)))
 
 
 def next_game(pid):
@@ -255,7 +290,7 @@ def next_game(pid):
         lines = [round(center + off * 0.5, 1) for off in (-2, -1, 0, 1, 2)]
         out["stats"][stat] = {
             "proj": _rnd(mu, 2), "sd": _rnd(sd, 2), "opp_shift": _rnd(d["shift"], 2),
-            "lines": [{"line": ln, "p": _rnd(chance_over(con, res, stat, ln), 3)}
+            "lines": [{"line": ln, "p": _rnd(chance_over(res, stat, ln), 3)}
                       for ln in lines],
         }
     return out

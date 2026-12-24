@@ -456,6 +456,7 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "requests" },
     { name = "scikit-learn" },
+    { name = "scipy" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -476,6 +477,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "requests", specifier = ">=2.34.2" },
     { name = "scikit-learn", specifier = ">=1.9.1" },
+    { name = "scipy", specifier = ">=1.16" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.32" },
 ]
 

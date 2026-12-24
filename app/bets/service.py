@@ -42,10 +42,10 @@ def _candidates(con):
     return out
 
 
-def _chances(res, con, stat, line):
+def _chances(res, stat, line):
     """Chance of winning each side, leaving out pushes on a whole-number line."""
-    over = projections.chance_over(con, res, stat, line)
-    under = 1 - projections.chance_over(con, res, stat, line - 1 if line == int(line) else line)
+    over = projections.chance_over(res, stat, line)
+    under = 1 - projections.chance_over(res, stat, line - 1 if line == int(line) else line)
     total = over + under
     return {"over": over / total, "under": under / total} if total else None
 
@@ -64,13 +64,11 @@ def _notes(bet, book, log, today):
         notes.append(f"last played {last}")
     if book is not None and bet["chance"] - book > FAR_FROM_BOOK:
         notes.append(f"far from the book, which says about {book:.0%}: look for news first")
-    if bet["stat"] == "fg3m" and bet["side"] == "over" and bet["chance"] >= 0.6:
-        notes.append("three-point overs this likely hit about half the time in testing")
     return notes
 
 
-def _rate(con, stat, res, tip, line, over, under):
-    chances = _chances(res, con, stat, line)
+def _rate(stat, res, tip, line, over, under):
+    chances = _chances(res, stat, line)
     prices = {side: price for side, price in (("over", over), ("under", under)) if price is not None}
     if not chances or not prices:
         return None
@@ -111,7 +109,7 @@ def best(stat):
         res = next((rated[p] for p in ids if p in rated and rated[p]["next"]
                     and {rated[p]["team"], rated[p]["next"]["opp"]} == teams
                     and rated[p]["next"]["date"] == feed.game_date(tip)), None)
-        bet = res and _rate(con, stat, res, tip, line, over, under)
+        bet = res and _rate(stat, res, tip, line, over, under)
         if bet:
             out["bets"].append(bet)
         else:
