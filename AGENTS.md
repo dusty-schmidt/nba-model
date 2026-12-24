@@ -63,7 +63,7 @@ or removing a feature touches one place.
 - `app/projections/`: next-game projections and over/under probabilities (`/api/prob/<id>`).
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
-- `app/ingest/`: the data pulls (ESPN, NBA.com); run by hand, not by the service.
+- `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's daily timer or by hand, not by the service.
 - `app/static/index.html`: the mobile dashboard, one file, no build step.
 - `research/`: the walk-forward experiments behind the model, each runnable
   (`uv run python -m research.<name>`); `research/README.md` has their results.
