@@ -196,15 +196,22 @@ def save(con, players, teams):
 
 def daily(con, today):
     season = season_of(today)
-    players, teams, skipped = check(*new_rows(con, season))
+    # A game dated today may still be going, and a stored row is never rewritten.
+    players, teams = new_rows(con, season)
+    players, teams, skipped = check([p for p in players if p[1]["game_date"] < today.isoformat()],
+                                    [t for t in teams if t["game_date"] < today.isoformat()])
     save(con, players, teams)
+    if skipped:
+        return 1
     yesterday = (today - timedelta(days=1)).isoformat()
-    finals, _ = espn_night(yesterday) if not skipped else (0, {})
-    have = con.execute("select count(distinct game_id) from team_games where game_date=?",
-                       (yesterday,)).fetchone()[0]
+    finals, _ = espn_night(yesterday)
+    # Player and team rows come from separate files, so either can be late.
+    have = min(con.execute(f"select count(distinct game_id) from {table} where game_date=?",
+                           (yesterday,)).fetchone()[0] for table in ("game_logs", "team_games"))
     if have < finals:
         print(f"the files have {have} of the {finals} games finished {yesterday}", flush=True)
-    return 1 if skipped or have < finals else 0
+        return 1
+    return 0
 
 
 def backfill(con, seasons):

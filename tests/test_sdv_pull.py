@@ -129,3 +129,15 @@ def test_halves_round_up_as_nba_com_does(con, sources):
                                         field_goals_attempted=16)]
     pull(con)
     assert jokic(con, "minutes, fg_pct") == (11.0, 0.313)
+
+
+def test_a_late_player_file_fails_the_run_even_if_the_team_file_arrived(con, sources):
+    sources["player_boxscores"] = []
+    assert pull(con) == 1
+
+
+def test_todays_games_wait_until_tomorrow(con, sources):
+    sources["finals"] = 0
+    assert sdv.daily(con, date(2026, 12, 22)) == 0  # the game is that same day: maybe unfinished
+    assert jokic(con) is None
+    assert con.execute("select count(*) from team_games where game_id=22600500").fetchone() == (0,)
