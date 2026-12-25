@@ -101,8 +101,10 @@ nav.tabs button .ic{display:block;font-size:21px;line-height:1.2}
     <div class="controls">
       <select id="b-night" style="flex:1"></select>
       <select id="b-stat" style="flex:1"><option value="reb">rebounds</option><option value="ast">assists</option><option value="pts">points</option><option value="fg3m">threes</option></select>
-      <button id="b-get" class="btn">get latest lines</button>
+      <button id="b-get" class="btn">update all lines</button>
     </div>
+    <div id="b-cost" class="sub"></div>
+    <div id="b-got" class="sub" role="status"></div>
     <div id="b-info" class="sub"></div>
   </div>
   <div id="b-games"></div>
@@ -282,10 +284,15 @@ async function loadMatchup(){if(!HID)return;const seq=++mseq;const opp=$('#m-opp
 let bseq=0;
 const odds=p=>(p>0?'+':'')+p,pc=v=>Math.round(100*v)+'%',esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const at=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});
-async function loadBets(fresh){const seq=++bseq,stat=$('#b-stat').value,night=$('#b-night').value,b=$('#b-get');b.disabled=!!fresh;if(fresh||!$('#b-info').textContent)$('#b-info').textContent=fresh?'getting lines…':'loading…';
- try{const d=await api('/api/bets'+(fresh?'/refresh':'')+'?stat='+stat+(night?'&night='+night:''),fresh?{method:'POST'}:undefined);if(seq!==bseq)return;drawBets(d)}
- catch(e){if(seq===bseq)$('#b-info').textContent=e.message}
- if(seq===bseq)b.disabled=false}
+async function loadBets(){const seq=++bseq,stat=$('#b-stat').value,night=$('#b-night').value;if(!$('#b-info').textContent)$('#b-info').textContent='loading…';
+ try{const d=await api('/api/bets?stat='+stat+(night?'&night='+night:''));if(seq===bseq)drawBets(d)}
+ catch(e){if(seq===bseq)$('#b-info').textContent=e.message}}
+// Every stat and the game lines for the night. The menus stay usable meanwhile, so the button has its own state.
+async function updateAll(){const b=$('#b-get'),got=$('#b-got'),night=$('#b-night').value;if(b.disabled)return;b.disabled=true;got.textContent='updating every line…';
+ try{const d=await api('/api/bets/refresh?stat='+$('#b-stat').value+(night?'&night='+night:''),{method:'POST'});
+  got.innerHTML=(d.spent===0?'':(d.night?nightName(d.night)+' ':'')+'updated'+(d.spent==null?'':', '+d.spent+(d.spent===1?' credit':' credits')+' spent')+(d.credits_left==null?'':', '+d.credits_left+' left')+'.')+d.missing.map(m=>'<div style="color:#facc15">⚠ '+esc(m)+'</div>').join('')}
+ catch(e){got.innerHTML='<div style="color:#facc15">⚠ '+esc(e.message)+'</div>'}
+ try{await Promise.all([loadBets(),loadGames(),T.season?loadNight():0])}finally{b.disabled=false}}
 function betCard(b,what){const n=Math.min(10,b.games);
  return '<div class="card"><div style="display:flex;justify-content:space-between;gap:10px"><div><div class="nm">'+esc(b.name)+'</div><div class="sub">'+b.team+(b.ha==='H'?' vs ':' @ ')+b.opp+' · '+at(b.tip)+'</div></div><div style="text-align:right"><div class="nm '+(b.gap>0?'over':'sub')+'">'+(b.gap>0?'+':'')+(100*b.gap).toFixed(1)+'</div><div class="sub">value</div></div></div>'
  +'<div style="margin:8px 0 4px;font-weight:700">'+b.side+' '+b.line+' '+what+' at '+odds(b.price)+'</div>'
@@ -295,7 +302,8 @@ function when(t){return new Date(t).toLocaleDateString([],{month:'short',day:'nu
 function drawNights(d){const el=$('#b-night'),all=d.night&&!d.nights.includes(d.night)?[d.night,...d.nights]:d.nights;el.classList.toggle('hidden',!all.length);
  el.innerHTML=all.map(n=>'<option value="'+n+'"'+(n===d.night?' selected':'')+'>'+new Date(n+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+'</option>').join('')}
 function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;drawNights(d);
- $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet. Getting them costs about 1 credit a game.':'lines from '+when(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left')+(d.bets.length?(d.injuries_as_of?' · injuries from '+d.injuries_from+', '+at(d.injuries_as_of):' · no current injury list, so absences are not counted'):'');
+ $('#b-cost').textContent='Updates points, rebounds, assists, threes and game lines for this night. '+(d.cost?'Costs up to '+d.cost+' credits.':'No games left to start, so it costs nothing.');
+ $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet.':'lines from '+when(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left')+(d.bets.length?(d.injuries_as_of?' · injuries from '+d.injuries_from+', '+at(d.injuries_as_of):' · no current injury list, so absences are not counted'):'');
  const good=d.bets.filter(b=>b.gap>=0.03),rest=d.bets.filter(b=>b.gap<0.03);
  let h='';
  if(d.as_of&&!d.bets.length&&!d.unrated.length)h+='<div class="card sub">No '+what+' lines for games still to start. Rebounds and assists are checked every 10 minutes and saved when they go up.</div>';
@@ -347,8 +355,8 @@ function bettorsCard(d){const by=Object.fromEntries(d.bettors.map(b=>[b.label,b]
   +'<details><summary class="sub" style="cursor:pointer;padding:10px 0 4px">by stat</summary>'+table(over.stat.map(s=>title(LONG[s.label])+['every over','every under',"model's picks"].map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join(''))+'</details>'
   +'<div class="note">Both take the same '+over.bets+' lines, at the line and price the model was judged on. "ret" is returned: the player sat out or landed on the line. "needed" is how often those prices must win to break even.'+(d.left_out?' '+d.left_out+(d.left_out===1?' line was':' lines were')+' left out: only one side had a price, or the player is not in the store.':'')+'</div></div>'}
 $('#b-stat').onchange=()=>loadBets();
-$('#b-night').onchange=()=>{loadBets();loadGames()};
-$('#b-get').onclick=()=>loadBets(true);
+$('#b-night').onchange=()=>{if(!$('#b-get').disabled)$('#b-got').textContent='';loadBets();loadGames()};
+$('#b-get').onclick=updateAll;
 async function loadArch(){try{const s=await api('/api/state');$('#hdr-sub').textContent='k='+s.k+' · '+s.players+' players · '+s.games+' games'}catch(e){}
 const a=await api('/api/archetypes');
 $('#arch-grid').innerHTML=a.clusters.map(c=>{const cen=['pts36','reb36','ast36','usg','ts','ftr','ast_tov','pm36'].map(f=>'<span class="chip">'+f+' '+c.centroid[f]+'</span>').join('');const top=c.top.map(m=>'<span class="chip">'+m.name+'</span>').join('');return '<div class="card archcard" style="--ac:'+PAL[c.arch%12]+'"><div class="nm">'+(c.name||'cluster '+c.arch)+'</div><div class="sub">arch '+c.arch+' · '+c.size+' players'+(c.desc?' · '+c.desc:'')+'</div><div class="sub" style="margin:6px 0 4px">top members</div><div class="chips">'+top+'</div><div class="sub" style="margin:8px 0 4px">centroid</div><div class="chips">'+cen+'</div></div>'}).join('');

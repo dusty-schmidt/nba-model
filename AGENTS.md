@@ -74,7 +74,8 @@ or removing a feature touches one place.
   (owner, 2026-12-24): add the figure in `service.py` and a line to `COLS` in the page.
 - `app/hits/`: how often a player finished over a line, by window (`/api/hits/<id>?stat=&line=`).
 - `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
-  (`/api/bets?stat=&night=`; `POST /api/bets/refresh` spends credits). Every fetch is kept in `prop_lines`.
+  (`/api/bets?stat=&night=`; `POST /api/bets/refresh` updates every stat and the game lines for
+  a night, and spends credits). Every fetch is kept in `prop_lines`.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off;
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two

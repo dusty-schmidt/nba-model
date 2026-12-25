@@ -42,7 +42,7 @@ def run(con):
         for stats, kind, keep in ((first, "first", KEEP + KEEP_FOR_LAST), (last, "last", KEEP)):
             if not stats or (left is not None and left - len(stats) < keep):
                 continue
-            had = feed.save(con, [game], stats, kind)
+            had = feed.save(con, game, stats, kind)
             left = None if left is None else left - len(had)
             if had:
                 print(f"{kind} lines: {game['away_team']} @ {game['home_team']}, "

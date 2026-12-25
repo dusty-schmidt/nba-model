@@ -3,6 +3,7 @@
 Listing games is free; each game's lines for one stat cost one credit, once there are any. Every fetch is kept in
 prop_lines, so the model can later be scored against real lines.
 """
+import http.client
 import json
 import threading
 import urllib.error
@@ -19,6 +20,7 @@ MARKETS = {"pts": "player_points", "reb": "player_rebounds", "ast": "player_assi
 AGAIN_AFTER = timedelta(minutes=1)  # the source updates once a minute; also absorbs double taps
 
 _lock = threading.Lock()
+_done = {}  # night -> when its lines were last fetched
 
 
 class FeedError(Exception):
@@ -53,7 +55,7 @@ def _get(path, **params):
         else:
             why = f"The Odds API answered {error.code}"
         raise FeedError(why) from None
-    except (OSError, ValueError):
+    except (OSError, ValueError, http.client.HTTPException):
         raise FeedError("The Odds API could not be reached") from None
 
 
@@ -77,33 +79,44 @@ def nights(con):
         "select commence from prop_events where commence > ?", (stamp(now()),))})
 
 
-def save(con, games, stats, kind):
-    """Fetch and store these games' lines. Costs one credit for each game and stat that has lines;
-    asking for lines that are not up yet is free. Returns the stats that had any."""
-    had = set()
-    fetched = stamp(now())
-    left = None
-    for e in games:
-        found, left = _get(f"/events/{e['id']}/odds", bookmakers="draftkings",
-                           markets=",".join(MARKETS[s] for s in stats), oddsFormat="american")
-        lines = {}
-        for book in found.get("bookmakers", []):
-            for market in book["markets"]:
-                stat = next((s for s in stats if MARKETS[s] == market["key"]), None)
-                for o in market["outcomes"] if stat else ():
-                    lines.setdefault((stat, o["description"], o["point"]), {})[o["name"]] = o["price"]
-        con.executemany("insert into prop_lines values (?,?,?,?,?,?,?,?,?,?)", [
-            (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
-             name, line, prices.get("Over"), prices.get("Under"))
-            for (stat, name, line), prices in lines.items()])
-        con.commit()  # paid for, so kept even if the next game's request fails
-        had |= {stat for stat, _, _ in lines}
-    for stat in stats if kind == "all" else had:
-        con.execute("insert into prop_fetches (fetched_at, stat, games, credits_left, night, kind) "
-                    "values (?,?,?,?,?,?)",
-                    (fetched, stat, len(games), _credits(left),
-                     game_date(games[0]["commence_time"]) if games else None, kind))
+def cost(con, night):
+    """The most credits every stat can cost for the night's games still to start."""
+    return len(MARKETS) * sum(game_date(c) == night for (c,) in con.execute(
+        "select commence from prop_events where commence > ?", (stamp(now()),)))
+
+
+def _save_game(con, e, stats, fetched):
+    """Fetch and store one game's lines in one request: (stats that had any, credits left)."""
+    found, left = _get(f"/events/{e['id']}/odds", bookmakers="draftkings",
+                       markets=",".join(MARKETS[s] for s in stats), oddsFormat="american")
+    lines = {}
+    for book in found.get("bookmakers", []):
+        for market in book["markets"]:
+            stat = next((s for s in stats if MARKETS[s] == market["key"]), None)
+            for o in market["outcomes"] if stat else ():
+                lines.setdefault((stat, o["description"], o["point"]), {})[o["name"]] = o["price"]
+    con.executemany("insert into prop_lines values (?,?,?,?,?,?,?,?,?,?)", [
+        (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
+         name, line, prices.get("Over"), prices.get("Under"))
+        for (stat, name, line), prices in lines.items()])
+    con.commit()  # paid for, so kept even if the next game's request fails
+    return {stat for stat, _, _ in lines}, _credits(left)
+
+
+def _record(con, fetched, stats, games, left, kind):
+    con.executemany("insert into prop_fetches (fetched_at, stat, games, credits_left, night, kind) "
+                    "values (?,?,?,?,?,?)", [
+                        (fetched, stat, len(games), left, game_date(games[0]["commence_time"]), kind)
+                        for stat in stats])
     con.commit()
+
+
+def save(con, game, stats, kind):
+    """Fetch and store one game's lines. Costs one credit for each stat that has lines; asking for
+    lines that are not up yet is free. Returns the stats that had any."""
+    fetched = stamp(now())
+    had, left = _save_game(con, game, stats, fetched)
+    _record(con, fetched, had, [game], left, kind)
     return had
 
 
@@ -113,15 +126,48 @@ def _last_full(con, stat, night):
                        "where stat=? and night=? and kind='all'", (stat, night)).fetchone()[0]
 
 
-def fetch(con, stat, night=None):
-    """Store one night's lines, by default the next night with games still to start."""
-    with _lock:
+def fetch(con, night=None):
+    """Store every stat's lines for one night, by default the next with games still to start.
+    Returns (credits spent, or None if not told; what is missing, in words). One game failing does
+    not stop the others. Raises, with nothing spent, if there are too few credits for all of it."""
+    asked = now()
+    with _lock:  # a second tap or tab waits here, then finds it done
         known = night or next(iter(nights(con)), None)
-        if known and _last_full(con, stat, known) > stamp(now() - AGAIN_AFTER):
-            return
-        games, _ = events(con)
+        if known in _done and _done[known] > asked - AGAIN_AFTER:
+            return 0, ["Player lines were updated less than a minute ago, so nothing was spent"]
+        listed, before = events(con)
         night = night or next(iter(nights(con)), None)
-        save(con, [e for e in games if game_date(e["commence_time"]) == night], (stat,), "all")
+        games = [e for e in listed if game_date(e["commence_time"]) == night]
+        if not games:
+            return 0, ["No games left to start, so there are no player lines to get"]
+        need = len(games) * len(MARKETS)
+        if before is not None and before < need:
+            raise FeedError(f"Player lines need up to {need} credits and {before} are left, "
+                            "so nothing was spent")
+        fetched, had, left, failed, row = stamp(now()), {}, before, {}, 0
+        for e in games:
+            if row == 2:  # the service is down or refusing: don't wait on every game
+                failed[e["id"]] = "not asked"
+                continue
+            try:
+                stats, after = _save_game(con, e, MARKETS, fetched)
+            except FeedError as error:
+                failed[e["id"]], row = str(error), row + 1
+            else:
+                had[e["id"]], left, row = stats, left if after is None else after, 0
+        if len(failed) == len(games):
+            raise FeedError(failed[games[0]["id"]])
+        # Only a look at every game may hide older lines as taken down (see current).
+        _record(con, fetched, set().union(*had.values()) if failed else MARKETS, games, left, "part" if failed else "all")
+        _done[night] = now()
+        title = {e["id"]: f"{e['away_team']} @ {e['home_team']}" for e in games}
+        missing = [f"No new player lines for {title[e]}: {why}" for e, why in failed.items()]
+        for stat, market in MARKETS.items():
+            without = [title[e] for e, stats in had.items() if stat not in stats]
+            if without:
+                where = "" if len(without) == len(games) else " for " + ", ".join(without)
+                missing.append(f"No {market.split('_')[1]} lines are up{where}")
+        return None if before is None else before - left, missing
 
 
 def credits_left(con):

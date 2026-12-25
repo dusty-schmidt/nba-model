@@ -24,7 +24,10 @@ Nothing to start: it is always on, and comes back by itself after a reboot.
 2. Pick the **night** (the first box) and the **stat** (the second box).
 3. Read the line under the button: when the lines are from, and how many credits are left.
    - **Rebounds and assists** are saved by themselves when DraftKings posts them, up to two days ahead.
-   - **Points and threes**, or fresher prices: tap **get latest lines**. It costs 1 credit per game.
+   - **Points and threes**, or fresher prices: tap **update all lines**. One tap gets points, rebounds, assists,
+     threes and the game lines for that night, whichever stat is showing. It costs up to 4 credits for each game
+     still to start; the exact number is under the button before you tap. If a game could not be reached, it
+     says so and keeps that game's older lines. If DraftKings has no line up for a stat, it says that too.
 4. Look at the cards under **value**. For each one you like:
    - Read the yellow ⚠ warnings first.
    - Search the player's news. A big gap often means the book knows something the model doesn't.
@@ -92,8 +95,8 @@ amount on each at the first line and price saved. It starts with the December 25
 - Each night opens to show every pick and what the player got. A player who sat out, or landed exactly
   on the line, counts as a returned bet.
 
-Rebounds and assists are scored by themselves. Points and threes count only on nights you tap **get
-latest lines** for them.
+Rebounds and assists are scored by themselves. Points and threes count only on nights you tap **update
+all lines**.
 
 ### Betting blind
 
@@ -123,7 +126,8 @@ sideways for more columns, and tap a player for his card.
 - A yellow **⚠** beside a value means there is a warning. Tap the player to read it.
 - **All players** also lets you show only those playing a given night.
 - Players with under 5 games or 10 minutes a game only show when you search.
-- The table never spends credits. Points and threes lines appear once you get them on **Best bets**.
+- The table never spends credits. Points and threes lines appear once you tap **update all lines** on
+  **Best bets**.
 
 DK points: 1 a point, 0.5 a three, 1.25 a rebound, 1.5 an assist, 2 a steal or block, -0.5 a turnover,
 1.5 for a double-double, 3 more for a triple-double. DraftKings' fantasy points *lines* are not in the odds
@@ -157,7 +161,8 @@ feed.
 The free odds plan gives 500 credits a month. One credit is one game's lines for one stat, and asking
 for lines that aren't up yet is free. The automatic saves use up to 4 per game (two stats, twice), or
 about 28 on a 7-game night, so they can't cover every night of a month. They stop at 100 so there are
-some left for you.
+some left for you. **Update all lines** uses up to 4 per game, so 28 on a 7-game night; with fewer left than it
+needs it spends nothing and says so. A second tap within a minute is free, and does nothing.
 
 ## What it doesn't know
 

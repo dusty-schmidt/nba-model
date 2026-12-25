@@ -33,7 +33,8 @@ def scorecard():
 
 @router.post("/bets/refresh")
 def refresh(stat: str = "reb", night: str | None = None):
-    """Fetch DraftKings' current lines (one credit per game), then the same answer."""
+    """Update every stat's lines (one credit per game and stat) and the game lines for a night, then
+    the same answer for this stat, with what was spent and what is missing."""
     _check(stat, night)
     if not settings.odds_api_key:
         raise HTTPException(503, "no odds key yet: run `lab secrets add odds-api.env ODDS_API_KEY`")

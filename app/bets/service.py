@@ -9,6 +9,7 @@ from datetime import date
 from app import names, store
 from app.bets import feed
 from app.config import settings
+from app.gamelines import service as gamelines
 from app.injuries import service as injuries
 from app.projections import service as projections
 
@@ -103,11 +104,13 @@ def moved(con, stat):
 
 
 def keep_picks(con, stat, night):
-    """Remember what the model said about each player's first line."""
+    """Remember what the model said about each player's first line. Returns the night's bets."""
+    found = best(stat, night)
     con.executemany("insert or ignore into prop_picks values (?,?,?,?,?,?,?,?,?)", [
         (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
-         b["gap"]) for b in best(stat, night)["bets"]])
+         b["gap"]) for b in found["bets"]])
     con.commit()
+    return found
 
 
 def best(stat, night=None):
@@ -119,7 +122,8 @@ def best(stat, night=None):
     as_of, lines = feed.current(con, stat, night)
     out = {"stat": stat, "has_key": bool(settings.odds_api_key), "night": night, "nights": nights,
            "as_of": as_of, "games": len({row[0] for row in lines}),
-           "credits_left": feed.credits_left(con), "moved": moved(con, stat),
+           "credits_left": feed.credits_left(con), "cost": feed.cost(con, night),
+           "moved": moved(con, stat),
            "injuries_as_of": None, "injuries_from": None, "bets": [], "unrated": []}
     if not lines:
         return out
@@ -154,8 +158,13 @@ def best(stat, night=None):
 
 
 def refresh(stat, night=None):
+    """Update everything for one night: every stat's lines and the games' spreads and totals. Returns
+    best() for one stat, with "spent" (credits) and "missing" (what could not be updated, in words)."""
     con = store.connect()
-    feed.fetch(con, stat, night)
-    found = best(stat, night)
-    keep_picks(con, stat, found["night"])
-    return found
+    night = night or next(iter(feed.nights(con)), None)
+    games = not night or gamelines.refresh(con, night, feed.AGAIN_AFTER)
+    spent, missing = feed.fetch(con, night)
+    if not games:
+        missing.append("Game lines were not updated: ESPN did not answer")
+    found = {s: keep_picks(con, s, night) for s in STATS}[stat]
+    return {**found, "spent": spent, "missing": missing}

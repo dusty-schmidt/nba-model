@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 
 from app import store
 from app.archetypes import service as archetypes
+from app.bets import feed
 from app.config import settings
 from app.gamelines import service as gamelines
 from app.injuries import service as injuries
@@ -21,6 +22,7 @@ def no_injury_list(monkeypatch):
     injuries._failed.clear()
     monkeypatch.setattr(gamelines, "_get", lambda night: unreachable())
     gamelines._failed.clear()
+    feed._done.clear()
 
 
 @pytest.fixture
