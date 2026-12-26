@@ -93,7 +93,11 @@ amount on each at the first line and price saved. It starts with the December 25
   more often, the value number isn't telling you much. It also shows whose odds were closer, the
   model's or DraftKings'.
 - Each night opens to show every pick and what the player got. A player who sat out, or landed exactly
-  on the line, counts as a returned bet.
+  on the line, counts as a returned bet. Under each pick is when it was made, in Eastern time; picks from
+  before the evening of December 26, 2026 don't have one.
+- **Left out**: a pick made after its game began never counts, and Betting blind drops the same line. The start is
+  the real one once the odds feed has given it, and the scheduled one until then. 16 late picks on Trail
+  Blazers at Wizards (December 26) are left out because they may have been made after it began.
 
 Rebounds and assists are scored by themselves. Points and threes count only on nights you tap **update
 all lines**.

@@ -65,6 +65,8 @@ def events(con):
     con.execute("delete from prop_events")
     con.executemany("insert into prop_events values (?,?,?,?)", [
         (e["id"], e["commence_time"], e["home_team"], e["away_team"]) for e in found])
+    con.executemany("insert or replace into prop_starts values (?,?,?)", [
+        (e["id"], e["commence_time"], stamp(now())) for e in found])
     con.commit()
     return [e for e in found if e["commence_time"] > stamp(now())], _credits(left)
 

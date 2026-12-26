@@ -108,9 +108,11 @@ def keep_picks(con, stat, night):
     """Remember what the model said about each player's first line. Returns the night's bets."""
     found = best(stat, night)
     since = feed.stamp(feed.now() - FRESH)
-    con.executemany("insert or ignore into prop_picks values (?,?,?,?,?,?,?,?,?)", [
+    recorded = feed.stamp(feed.now())  # read after the projections, which can take a while
+    con.executemany("insert or ignore into prop_picks (event_id, stat, player, seen, side, line, price, "
+                    "chance, gap, recorded) values (?,?,?,?,?,?,?,?,?,?)", [
         (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
-         b["gap"]) for b in found["bets"] if b["seen"] >= since])
+         b["gap"], recorded) for b in found["bets"] if b["seen"] >= since])
     con.commit()
     return found
 

@@ -147,3 +147,52 @@ def test_nights_from_before_the_scorecard_do_not_count(league, client, web):  # 
     league.execute("delete from prop_picks")
     finish(league, luka=7)
     assert bettors(client)["every over"]["bets"] == 0
+
+
+def test_a_new_pick_keeps_the_time_it_was_made(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    finish(league, luka=7)
+    assert league.execute("select recorded, excluded from prop_picks").fetchall() == [("2026-01-21T01:00:00Z", None)]
+    assert score(client)["nights"][0]["picks"][0]["recorded"] == "2026-01-21T01:00:00Z"
+
+
+@pytest.mark.parametrize("recorded, start, seen, why", [
+    ("2026-01-21T03:00:00Z", None, None, "made after the scheduled start"),  # the line's own time
+    ("2026-01-21T03:05:00Z", "2026-01-21T03:00:00Z", "2026-01-21T01:00:00Z", "made after the scheduled start"),
+    ("2026-01-21T03:12:00Z", "2026-01-21T03:11:36Z", "2026-01-21T03:13:00Z", "made after the game began"),
+    ("2026-01-21T03:05:00Z", "2026-01-21T03:11:36Z", "2026-01-21T03:13:00Z", None),  # it began late
+    ("2026-01-21T02:59:59Z", "2026-01-21T03:00:00Z", "2026-01-21T01:00:00Z", None),
+    (None, "2026-01-21T03:00:00Z", "2026-01-21T03:13:00Z", None)])  # an older pick: not known, not guessed
+def test_a_pick_made_after_the_start_does_not_count(league, client, web, recorded, start, seen, why):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    league.execute("update prop_picks set recorded=?", (recorded,))
+    league.execute("delete from prop_starts")
+    if start:
+        league.execute("insert into prop_starts select event_id, ?, ? from prop_picks", (start, seen))
+    finish(league, luka=7)
+    found = score(client)
+    assert found["total"]["n"] == (0 if why else 1)
+    assert found["excluded"] == ([{"night": "2026-01-20", "game": "Clippers at Lakers", "why": why, "n": 1}]
+                                 if why else [])
+
+
+def test_an_excluded_pick_counts_nowhere_but_stays_saved(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    league.execute("update prop_picks set excluded='may be late' where line=10.5")
+    league.commit()
+    assert score(client)["waiting"] == 1
+    finish(league, luka=7, jones=12)
+    found = score(client)
+    assert (found["total"]["n"], found["total"]["won"], found["lines"]["n"], found["left_out"]) == (1, 1, 1, 0)
+    assert [b["bets"] for b in found["bettors"]] == [1, 1, 1, 0, 1]
+    assert [p["name"] for n in found["nights"] for p in n["picks"]] == ["Luka Doncic"]
+    assert found["excluded"][0]["n"] == 1
+    assert league.execute("select count(*) from prop_picks").fetchone() == (2,)
+
+
+def test_a_store_from_before_gets_the_new_columns(con):
+    con.execute("alter table prop_picks drop column recorded")
+    con.execute("alter table prop_picks drop column excluded")
+    con.execute("insert into prop_picks values ('e', 'reb', 'P', 's', 'over', 1.5, -110, 0.5, 0.0)")
+    con.commit()
+    assert store.connect().execute("select player, recorded, excluded from prop_picks").fetchall() == [("P", None, None)]

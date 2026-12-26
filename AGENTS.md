@@ -79,6 +79,7 @@ or removing a feature touches one place.
   a night, and spends credits). Every fetch is kept in `prop_lines`.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off,
   then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
+  a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines.

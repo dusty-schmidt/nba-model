@@ -89,7 +89,15 @@ CREATE TABLE IF NOT EXISTS prop_picks (
     price INTEGER NOT NULL,
     chance REAL NOT NULL,
     gap REAL NOT NULL,
+    recorded TEXT,  -- when the pick was made (UTC); empty before December 26, 2026
+    excluded TEXT,  -- why the scorecard leaves it out, if it does
     PRIMARY KEY (event_id, stat, player)
+);
+-- Each game's start as The Odds API last gave it: the scheduled time, then the real one once under way.
+CREATE TABLE IF NOT EXISTS prop_starts (
+    event_id TEXT PRIMARY KEY,
+    start TEXT NOT NULL,
+    seen TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS prop_lines (
     fetched_at TEXT NOT NULL,
@@ -157,6 +165,10 @@ def connect():
     if "kind" not in [r[1] for r in con.execute("PRAGMA table_info(prop_fetches)")]:
         con.execute("ALTER TABLE prop_fetches ADD COLUMN night TEXT")
         con.execute("ALTER TABLE prop_fetches ADD COLUMN kind TEXT NOT NULL DEFAULT 'all'")
+        con.commit()
+    if "recorded" not in [r[1] for r in con.execute("PRAGMA table_info(prop_picks)")]:
+        con.execute("ALTER TABLE prop_picks ADD COLUMN recorded TEXT")
+        con.execute("ALTER TABLE prop_picks ADD COLUMN excluded TEXT")
         con.commit()
     return con
 
