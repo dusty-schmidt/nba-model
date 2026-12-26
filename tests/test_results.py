@@ -128,4 +128,7 @@ def test_new_games_refit_the_models_without_a_restart(con, espn, monkeypatch):
     first = projections.train(con)
     assert projections.train(con) is first
     results.run(con)
+    projections.train(con)
+    with projections._lock:  # held until the fit in the background is done
+        pass
     assert projections.train(con) is not first and "models" in first  # one in use is left whole

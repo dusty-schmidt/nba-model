@@ -4,7 +4,7 @@ the chance its price needs to break even.
 A player is rated only when the store has their team in the game the line is for. Others are
 listed as unrated, never guessed.
 """
-from datetime import date
+from datetime import date, timedelta
 
 from app import names, store
 from app.bets import feed
@@ -17,6 +17,7 @@ STATS = tuple(feed.MARKETS)
 VALUE = 0.03  # a smaller gap is within the model's error; the page uses the same figure
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
+FRESH = timedelta(hours=1)  # a pick is only kept while its line is this new, never after the fact
 NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
 
 
@@ -106,9 +107,10 @@ def moved(con, stat):
 def keep_picks(con, stat, night):
     """Remember what the model said about each player's first line. Returns the night's bets."""
     found = best(stat, night)
+    since = feed.stamp(feed.now() - FRESH)
     con.executemany("insert or ignore into prop_picks values (?,?,?,?,?,?,?,?,?)", [
         (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
-         b["gap"]) for b in found["bets"]])
+         b["gap"]) for b in found["bets"] if b["seen"] >= since])
     con.commit()
     return found
 
@@ -155,6 +157,23 @@ def best(stat, night=None):
             out["unrated"].append({"name": name, "line": line, "why": why})
     out["bets"].sort(key=lambda b: -b["gap"])
     return out
+
+
+def unkept(con):
+    """(stat, night) of new lines without a pick: just saved, or the last try to keep them failed.
+    Players who can't be rated never get one, so those are only looked at until the line is old."""
+    return sorted({(stat, feed.game_date(tip)) for stat, tip in con.execute(
+        "select distinct l.stat, l.commence from prop_lines l left join prop_picks p "
+        "on p.event_id=l.event_id and p.stat=l.stat and p.player=l.player "
+        "where p.player is null and l.fetched_at >= ? and l.commence > ?",
+        (feed.stamp(feed.now() - FRESH), feed.stamp(feed.now())))})
+
+
+def keep_all():
+    """Keep the picks for every new line that has none."""
+    con = store.connect()
+    for stat, night in unkept(con):
+        keep_picks(con, stat, night)
 
 
 def refresh(stat, night=None):

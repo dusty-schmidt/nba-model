@@ -7,7 +7,9 @@ on the same runs; those are free, and a failure there never stops the player lin
 
 Usage: python -m app.bets.watch
 """
+import signal
 import sys
+import urllib.request
 from datetime import datetime, timedelta
 
 from app import store
@@ -20,6 +22,7 @@ AHEAD = timedelta(hours=48)
 BEFORE_TIP = timedelta(minutes=20)  # two runs fit in it, in case one fails
 KEEP = 100  # credits left for the owner's own taps; first lines stop a bit sooner,
 KEEP_FOR_LAST = 50  # so that games already saved once can still get their second copy
+DASHBOARD = "http://localhost:8000/api/bets/keep"
 
 
 def _due(con, game):
@@ -36,7 +39,6 @@ def _due(con, game):
 
 def run(con):
     games, left = feed.events(con)
-    saved = set()
     for game in games:
         first, last = _due(con, game)
         for stats, kind, keep in ((first, "first", KEEP + KEEP_FOR_LAST), (last, "last", KEEP)):
@@ -47,10 +49,19 @@ def run(con):
             if had:
                 print(f"{kind} lines: {game['away_team']} @ {game['home_team']}, "
                       f"{', '.join(sorted(had))}; about {left} credits left", flush=True)
-            saved |= {(stat, feed.game_date(game["commence_time"])) for stat in had}
-    # Both times: some players' lines go up after the game's first ones. A pick already kept stays.
-    for stat, night in sorted(saved):
-        service.keep_picks(con, stat, night)
+
+
+def keep_picks(con):
+    """Have the dashboard keep the picks on new lines, including any a run before this one missed.
+    It has the models ready; fitting them here as well once stalled the computer."""
+    if not service.unkept(con):
+        return 0
+    try:
+        urllib.request.urlopen(urllib.request.Request(DASHBOARD, method="POST"), timeout=60).read()
+    except OSError as error:
+        print(f"picks not kept yet, the next run tries again: {error}", file=sys.stderr)
+        return 1
+    return 0
 
 
 def main():
@@ -61,9 +72,11 @@ def main():
         except feed.FeedError as error:
             print(error, file=sys.stderr)
             failed = 1
+        failed = keep_picks(con) or failed
     gamelines.watch(con)
     return failed
 
 
 if __name__ == "__main__":
+    signal.alarm(240)  # the timer gives up after 5 minutes, but can only stop `docker exec`, not this
     sys.exit(main())

@@ -34,7 +34,8 @@ There is one copy, the live service's: `~/lab/services/nba-model/data` on mother
 hourly with the rest of `/home/ds`. The desk clone's `.env` sets `DATA_DIR` to it, so pulls and
 research read and write the same store the dashboard shows. That means an archetype re-fit from
 a dev server changes the live dashboard too. The live service refits its models by itself when
-games are added; after changing stored rows by hand, run `docker restart nba-model-live`. Elsewhere (GOB's copy, a
+games are added, once, in the background and on four threads (`app/__init__.py`), while pages use the models from
+before. Only the dashboard's process fits them: a timer's job asks it over HTTP and never projects by itself; after changing stored rows by hand, run `docker restart nba-model-live`. Elsewhere (GOB's copy, a
 cloud session) `data/` starts empty.
 
 - **The daily source is the sportsdataverse data releases** (NBA.com box scores published on
@@ -76,7 +77,8 @@ or removing a feature touches one place.
 - `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
   (`/api/bets?stat=&night=`; `POST /api/bets/refresh` updates every stat and the game lines for
   a night, and spends credits). Every fetch is kept in `prop_lines`.
-  `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off;
+  `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off,
+  then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines.

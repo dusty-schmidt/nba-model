@@ -57,6 +57,7 @@ def test_a_stat_that_opens_later_is_still_caught(league, slate):
 def test_a_second_copy_near_tip_off_shows_which_way_the_line_went(league, slate, monkeypatch):
     slate.odds["e2"] = both(("Luka Doncic", 10.5, -110, -110))  # he averages 8: the model says under
     watch.run(league)
+    service.keep_all()
     tip = datetime(2026, 1, 22, 3, 0, tzinfo=timezone.utc)
     at(monkeypatch, tip - timedelta(hours=1))
     watch.run(league)
@@ -130,3 +131,34 @@ def test_a_game_tonight_makes_tomorrow_a_back_to_back(league):
     assert (days_off, back_to_back) == (3, 0)
     ask["pending"] = ["2026-01-20"]
     assert projections.features(games, "reb", ask)[-1][-3:].tolist() == [1, 1, week + 1]
+
+
+def test_the_watcher_leaves_the_fitting_to_the_dashboard(league, slate, client, monkeypatch):
+    slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))
+    monkeypatch.setattr(projections, "train", lambda con: pytest.fail("fitted in the watcher"))
+    asked = []
+    monkeypatch.setattr(watch, "keep_picks", lambda con: asked.append(service.unkept(con)) or 0)
+    assert watch.main() == 0
+    assert asked == [[("ast", "2026-01-21"), ("reb", "2026-01-21")]]
+
+
+def test_picks_missed_by_one_run_are_kept_by_the_next(league, slate, client, monkeypatch):
+    slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))
+    picks = lambda: league.execute("select stat, line, seen from prop_picks order by 1").fetchall()  # noqa: E731
+    watch.run(league)
+    monkeypatch.setattr(watch, "DASHBOARD", "http://localhost:9/none")
+    monkeypatch.setattr(watch.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert watch.keep_picks(league) == 1 and picks() == []
+    monkeypatch.setattr(feed, "now", lambda: NOW + timedelta(minutes=10))
+    assert client.post("/api/bets/keep").json() == {"ok": True}
+    assert picks() == [("ast", 9.5, feed.stamp(NOW)), ("reb", 9.5, feed.stamp(NOW))]
+    assert service.unkept(league) == []
+
+
+def test_a_pick_is_never_made_up_long_after_the_line(league, slate, client, monkeypatch):
+    slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))
+    watch.run(league)
+    monkeypatch.setattr(feed, "now", lambda: NOW + timedelta(hours=2))
+    assert service.unkept(league) == []
+    service.keep_picks(league, "reb", "2026-01-21")
+    assert league.execute("select count(*) from prop_picks").fetchone() == (0,)

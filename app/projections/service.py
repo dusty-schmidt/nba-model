@@ -14,6 +14,7 @@ Models train over all available history and are cached in process until games ar
 full history; only the backtest has to stay blind.
 """
 import collections
+import logging
 import math
 import threading
 import unicodedata
@@ -42,6 +43,7 @@ FEATURES = (
     "fga_per_min", "fg3a_per_min", "fta_per_min", "fga_last5", "fg3a_last5", "fta_last5",
     "threes_from_attempts", "mins_sd", "mins3", "days_off", "back_to_back", "games_in_7_days")
 
+log = logging.getLogger(__name__)
 _lock = threading.Lock()
 _cache = {}
 
@@ -188,14 +190,33 @@ def fit(per, missing=None):
 
 
 def train(con):
-    """Fit over all history, and again once games have been added."""
+    """The models fitted over all history. Once games have been added they are fitted again, one fit
+    at a time and in the background: until it is done, everyone gets the models from before."""
+    games = con.execute("select count(*) from game_logs where source='official'").fetchone()[0]
+    if not _cache:
+        with _lock:
+            if not _cache:
+                _refit(con, games)
+    elif _cache["games"] != games and _lock.acquire(blocking=False):
+        threading.Thread(target=_refit_behind, args=(games,), daemon=True).start()
+    return _cache
+
+
+def _refit(con, games):
     global _cache
-    with _lock:
-        games = con.execute("select count(*) from game_logs where source='official'").fetchone()[0]
-        if _cache.get("games") != games:
-            # A new dict, because another request may still be reading the old one.
-            _cache = {**fit(_load(con), absences.Absences(con)), "games": games}
-        return _cache
+    # A new dict, because another request may still be reading the old one.
+    _cache = {**fit(_load(con), absences.Absences(con)), "games": games}
+
+
+def _refit_behind(games):
+    """Runs with _lock held, and lets go of it."""
+    try:
+        if _cache["games"] != games:
+            _refit(store.connect(), games)
+    except Exception:
+        log.exception("the models could not be fitted again; the ones from before stay")
+    finally:
+        _lock.release()
 
 
 def expect(c, stat, X, gone=None):

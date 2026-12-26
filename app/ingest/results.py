@@ -7,6 +7,7 @@ nothing when no scheduled game is missing its result.
 
 Usage: python -m app.ingest.results
 """
+import signal
 import sys
 import urllib.request
 from datetime import date, timedelta
@@ -129,4 +130,5 @@ def main():
 
 
 if __name__ == "__main__":
+    signal.alarm(240)  # the timer gives up after 5 minutes, but can only stop `docker exec`, not this
     sys.exit(main())

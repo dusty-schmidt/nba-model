@@ -78,9 +78,11 @@ def test_players_added_after_the_first_lines_are_picked_up_before_tip_off(league
     player(league, 14, "Late Man", "NYK", "LAC", game_id=600)
     slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))
     watch.run(league)
+    service.keep_all()
     slate.odds["e2"] = both(("Luka Doncic", 8.5, -110, -110), ("Late Man", 10.5, -110, -110))
     at(monkeypatch, datetime(2026, 1, 22, 3, 0, tzinfo=timezone.utc) - timedelta(minutes=15))
     watch.run(league)
+    service.keep_all()
     assert league.execute("select player, line from prop_picks where stat='reb' order by 1").fetchall() == \
         [("Late Man", 10.5), ("Luka Doncic", 9.5)]  # the first line stays the one judged
 

@@ -31,6 +31,14 @@ def scorecard():
     return score.card()
 
 
+@router.post("/bets/keep")
+def keep():
+    """Remember the model's picks on new lines. The watcher asks for this, so that the models are only
+    ever fitted here, in the dashboard. Costs nothing."""
+    service.keep_all()
+    return {"ok": True}
+
+
 @router.post("/bets/refresh")
 def refresh(stat: str = "reb", night: str | None = None):
     """Update every stat's lines (one credit per game and stat) and the game lines for a night, then
