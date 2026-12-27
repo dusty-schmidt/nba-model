@@ -105,6 +105,8 @@ or removing a feature touches one place.
   (which decides the picks), with the other side of each line and hit counts for the season, last 10 and last 5.
   `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
   It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
+  "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
+  gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
 - `app/static/index.html`: the full dashboard (`/`), one file, no build step. Until there is an admin panel it is the
   place for everything else; pieces move to `/picks` one at a time (owner, 2026-12-27).

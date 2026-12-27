@@ -24,6 +24,10 @@ Nothing to start: it is always on, and comes back by itself after a reboot.
 every saved line if you tap **All lines**. A game leaves the page when it starts. **Old dashboard**, at the top, opens
 everything else.
 
+- **Update all lines** gets every market for the soonest night with games still to start: points and threes only come in
+  this way. The most it can cost is shown first, 4 credits for each game still to start, with the credits left; markets with
+  no lines yet are free. It asks before spending. Afterwards it says how many of the model's picks the line moved toward
+  or away from, since the first line saved and since the last save before the update.
 - **Over / Under** splits the picks. With **All lines** it shows that side of every line, picked or not.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
