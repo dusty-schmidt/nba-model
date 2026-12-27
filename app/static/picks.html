@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1c2b">
+<title>NBA picks</title>
+<link rel="icon" href="data:,">
+<style>
+/* Over is amber and under is blue everywhere: neither side is the "good" one, and both read without red or green. */
+:root{--bg:#1b1c2b;--raise:#262840;--edge:#3b3e5c;--tx:#f1f1f8;--dim:#a9acc6;--over:#f5b95f;--under:#7fc8f0;--miss:#5b5f82}
+*{box-sizing:border-box;margin:0;padding:0}
+html{color-scheme:dark}
+body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding-bottom:env(safe-area-inset-bottom)}
+.wrap{max-width:1080px;margin-inline:auto;padding-inline:14px}
+button,select,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
+.over{color:var(--over)}.under{color:var(--under)}.dim{color:var(--dim)}
+
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:16px}
+h1{font-size:26px;font-weight:750;letter-spacing:-.02em;line-height:1.1}
+header a{color:var(--dim);font-size:14px;padding:8px 0}
+#updated{color:var(--dim);font-size:13px;padding-top:4px;padding-bottom:12px}
+#trouble{color:var(--over)}
+
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:8px}
+.wide{grid-column:1/-1}
+.seg{display:flex;background:var(--raise);border-radius:8px;padding:3px}
+.seg button{flex:1;background:none;border:0;border-radius:6px;min-height:38px;padding:0 2px;color:var(--dim);font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
+#side button[data-v=over][aria-pressed=true]{background:var(--over)}
+#side button[data-v=under][aria-pressed=true]{background:var(--under)}
+select,input{width:100%;min-width:0;min-height:44px;background:var(--raise);border:1px solid transparent;border-radius:8px;padding:0 10px}
+input::placeholder{color:var(--dim)}
+
+h2{font-size:15px;font-weight:700;padding:20px 0 6px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--edge)}
+h2{flex-wrap:wrap;white-space:nowrap}h2 span{font-weight:400;font-size:13px;color:var(--dim)}
+details{border-bottom:1px solid var(--raise)}
+summary{list-style:none;cursor:pointer;padding:11px 0;display:grid;grid-template-columns:minmax(0,1fr) 92px;column-gap:12px;row-gap:1px;align-items:center}
+summary::-webkit-details-marker{display:none}
+.who{display:flex;align-items:center;min-width:0;font-weight:650;white-space:nowrap}
+.who b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}
+.bet{font-weight:650}.bet .dim{font-weight:400}
+.nums{grid-column:1/-1;display:flex;flex-wrap:wrap;column-gap:14px;font-size:13px;color:var(--dim)}
+.nums b{color:var(--tx);font-weight:650}
+.hit{text-align:right;font-weight:700;line-height:1.2}
+.hit small{font-weight:400;font-size:12px;color:var(--dim)}
+.strip{width:92px;height:28px;display:block}
+.tag{flex:none;font-size:12px;font-weight:650;line-height:1.5;border-radius:4px;padding:0 5px;margin-left:6px;background:var(--tx);color:var(--bg)}
+.warn{flex:none;font-size:13px;font-weight:400;color:var(--over);margin-left:6px}
+.more{padding:2px 0 16px;font-size:14px}
+.more p{padding-top:6px;max-width:70ch}
+.last{display:flex;gap:6px;overflow-x:auto;padding-top:10px}
+.last div{flex:0 0 52px;text-align:center;background:var(--raise);border-radius:6px;padding:5px 2px;font-size:11px;color:var(--dim);line-height:1.35}
+.last b{display:block;font-size:16px;color:var(--dim)}
+.last .won b{color:var(--c)}
+.head{display:none}
+.empty{padding:36px 0;max-width:52ch}
+.empty p+p{padding-top:8px;color:var(--dim)}
+.empty button{margin-top:14px;min-height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--tx);color:var(--bg);font-weight:650;cursor:pointer}
+.empty a,footer a{color:inherit}
+footer{color:var(--dim);font-size:13px;padding-top:22px;padding-bottom:28px;}
+footer p{max-width:76ch}
+footer p+p{padding-top:6px}
+
+@media(min-width:860px){
+  .wrap{padding-inline:28px}
+  header{padding-top:26px}h1{font-size:32px}
+  .filters{grid-template-columns:repeat(12,1fr)}
+  #view,#side,#period{grid-column:span 4;order:-1}
+  #game,#sort{grid-column:span 3}#q,#stat,#min{grid-column:span 2}
+  .head,summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.5fr) 78px 66px 100px 120px;column-gap:16px}
+  .head{font-size:13px;color:var(--dim);padding-top:14px}
+  .head :nth-child(n+4):nth-child(-n+6){text-align:right}
+  .nums{display:contents}
+  .nums>span{text-align:right;font-size:15px}.nums .game{text-align:left;font-size:13px;color:var(--dim)}.nums i{display:none}
+  .who{order:1}.nums>.game{order:2}.bet{order:3}.nums>span{order:4}.hit{order:5}.strip{order:6;width:120px;height:34px}
+  summary:hover{background:var(--raise)}
+}
+.nums i{font-style:normal}
+</style>
+</head>
+<body>
+<header class="wrap"><h1>NBA picks</h1><a href="/">Old dashboard</a></header>
+<div id="updated" class="wrap" role="status">Loading lines</div>
+<main class="wrap">
+  <div class="filters">
+    <div class="seg wide" id="view" role="group" aria-label="Which lines">
+      <button data-v="picks">Model picks</button><button data-v="all">All lines</button></div>
+    <select id="game" aria-label="Game"></select>
+    <select id="stat" aria-label="Market"><option value="">All markets</option><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="fg3m">Threes</option></select>
+    <div class="seg" id="side" role="group" aria-label="Side">
+      <button data-v="both">Both</button><button data-v="over">Over</button><button data-v="under">Under</button></div>
+    <div class="seg" id="period" role="group" aria-label="Games the hit count covers">
+      <button data-v="season">Season</button><button data-v="last10">Last 10</button><button data-v="last5">Last 5</button></div>
+    <input id="q" class="wide" type="search" placeholder="Player or team" aria-label="Search player or team" autocomplete="off">
+    <select id="min" aria-label="Lowest hit rate"><option value="0">Any hit rate</option><option value="50">Hit 50% or more</option><option value="60">Hit 60% or more</option><option value="70">Hit 70% or more</option><option value="80">Hit 80% or more</option></select>
+    <select id="sort" aria-label="Sort"><option value="time">Sort by game time</option><option value="stat">Sort by market</option><option value="gap">Sort by value</option><option value="hit">Sort by hit rate</option></select>
+  </div>
+  <div class="head" aria-hidden="true"><span>Player</span><span>Game</span><span>Bet</span><span>Projection</span><span>Value</span><span id="h-hit"></span><span>Each game</span></div>
+  <div id="list"></div>
+</main>
+<footer class="wrap">
+  <p>A model pick is a bet the model gives at least 3 points more chance than its price needs. The picks are not proven: treat them as a list to look into, and check that DraftKings still shows the line.</p>
+  <p>Hit counts use games the player got into before this one, at the line shown. Landing exactly on the line returns the bet, so it counts as neither. Last 10 and Last 5 can reach back into last season. A game leaves this page when it starts.</p>
+</footer>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const STAT={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes'},ORDER=Object.keys(STAT),PERIOD={season:'this season',last10:'last 10',last5:'last 5'};
+const cap=s=>s[0].toUpperCase()+s.slice(1),odds=p=>p>0?'+'+p:'\u2212'+-p,points=g=>(g<0?'\u2212':'+')+Math.abs(100*g).toFixed(1);
+let D=null,skew=0,loadedAt=0,shown='',failed='';
+const open=new Set();
+// The choices that say how you like the page are remembered; a game, search or hit rate would hide lines unnoticed tomorrow.
+const F={view:'picks',side:'both',period:'last10',stat:'',sort:'time',game:'',q:'',min:0};
+const KEEP=['view','side','period','stat','sort'];
+try{const saved=JSON.parse(localStorage.getItem('picks')||'{}');for(const k of KEEP)if(k in saved)F[k]=saved[k]}catch(e){}
+
+// The server's clock, so a phone set wrong still drops a game on time.
+const now=()=>Date.now()+skew,live=()=>D?D.rows.filter(r=>Date.parse(r.tip)>now()):[];
+const time=t=>{const d=new Date(t),day=d.toDateString()===new Date(now()).toDateString()?'':d.toLocaleDateString([],{weekday:'short'})+' ';return day+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+const match=r=>r.away+' at '+r.home;
+
+// Which side of a line to show, or null to leave the line out.
+function sideOf(r){
+  if(F.view==='picks')return r.pick&&(F.side==='both'||F.side===r.side)?r.side:null;
+  const s=F.side==='both'?r.side||(r.sides.over?'over':'under'):F.side;
+  return r.sides[s]?s:null}
+const rate=(r,s)=>{const h=r.hits[F.period];return h.games?h[s]/h.games:null};
+// The far-from-the-book warning is about the model's own side.
+const notes=(r,s)=>s===r.side?r.notes:r.notes.filter(n=>!n.startsWith('far from the book'));
+
+function pick(){
+  const words=F.q.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim();
+  const out=[];
+  for(const r of live()){
+    const s=sideOf(r);if(!s)continue;
+    if(F.stat&&r.stat!==F.stat||F.game&&r.event!==F.game)continue;
+    const text=[r.name,r.home,r.away].join(' ').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'');
+    if(words&&!text.includes(words))continue;
+    if(+F.min&&!(rate(r,s)*100>=+F.min-1e-9&&rate(r,s)!==null))continue;
+    out.push([r,s])}
+  const gap=([r,s])=>r.sides[s].gap??-9,hit=([r,s])=>rate(r,s)??-1,tip=([r])=>Date.parse(r.tip);
+  const byGap=(a,b)=>gap(b)-gap(a);
+  const how={time:(a,b)=>tip(a)-tip(b)||a[0].event.localeCompare(b[0].event)||byGap(a,b),
+    stat:(a,b)=>ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat)||byGap(a,b),gap:byGap,
+    hit:(a,b)=>hit(b)-hit(a)||b[0].hits[F.period].games-a[0].hits[F.period].games||byGap(a,b)};
+  return out.sort(how[F.sort])}
+
+// Each game as a bar from the line, up for over and down for under, newest on the right. Coloured when this side won.
+function strip(r,s){
+  const v=(F.period==='season'?r.values.season:r.values.last10.slice(0,F.period==='last5'?5:10)).slice().reverse();
+  if(!v.length)return'<span class="strip"></span>';
+  const W=120,H=34,most=Math.max(...v.map(x=>Math.abs(x-r.line)),1),w=Math.min(W/v.length,14),x0=W-w*v.length;
+  return '<svg class="strip" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMaxYMid meet" aria-hidden="true"><path d="M'+x0+' 17H'+W+'" stroke="var(--dim)" stroke-width="1"/>'+v.map((x,i)=>{
+    const d=x-r.line,h=Math.max(Math.abs(d)/most*15,d?2:0),won=s==='over'?d>0:d<0;
+    return '<rect x="'+(x0+i*w+w*.12).toFixed(1)+'" y="'+(d>0?16.5-h:17.5).toFixed(1)+'" width="'+(w*.76).toFixed(1)+'" height="'+h.toFixed(1)+'" fill="var(--'+(won?s:'miss')+')"/>'}).join('')+'</svg>'}
+
+function row([r,s]){
+  const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|'),warn=notes(r,s);
+  const team=r.team?r.team+(r.team===r.home?' vs '+r.away:' at '+r.home):match(r);
+  return '<details data-k="'+esc(key)+'"'+(open.has(key)?' open':'')+'><summary>'
+    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; '))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
+    +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
+    +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
+    +strip(r,s)
+    +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
+    +'</summary>'+more(r,s,p,h,warn)+'</details>'}
+
+// What the opponent allows players like this one, beside their league average. It must not read as a reason for the pick.
+function versus(r){
+  const v=r.versus;if(!v)return'';
+  const who=v.group?cap(v.group):'Players',f=x=>x.toFixed(1),say=v.place[0].toUpperCase()+v.place.slice(1)+(v.place.startsWith('the ')?' allow':' allows');
+  if(!v.enough)return '<p>'+say+' '+esc(v.group||'players')+': not enough games yet this season ('+v.games+').</p>';
+  const list=v.who.map(esc),also=v.group&&list.length>1?', including '+list.slice(0,-1).join(', ')+' and '+list[list.length-1]:'';
+  return '<p>'+esc(who)+' average '+f(v.league)+' '+STAT[r.stat]+' per 36 minutes. <b>'+say+' them '+f(v.allowed)+'.</b>'+(v.chance&&v.allowed!==v.league?' That gap could just be chance.':'')+'</p>'
+    +(v.faced===null?'':'<p>The ones '+v.place+' faced usually average '+f(v.faced)+', so compare with that.</p>')
+    +'<p class="dim">'+(v.small?'Small sample: ':'')+v.games+' games this season by '+v.players+' players'+also+'.'+(v.group?'':' '+esc(r.name)+' is too new to have a player type.')
+    +' '+(v.counted?'The '+STAT[r.stat]+' projection already includes a small adjustment for the opponent.':'Teams do differ, but the '+STAT[r.stat]+' projection has no opponent adjustment: adding one did not reliably make it more accurate.')+'</p>'}
+
+function more(r,s,p,h,warn){
+  const pct=x=>Math.round(100*x)+'%',o=r.opened;
+  return '<div class="more" style="--c:var(--'+s+')">'
+    +(p.gap===undefined?'<p>Not rated by the model: '+esc(r.why)+'.</p>':'<p>The model gives this '+pct(p.chance)+'. At '+odds(p.price)+' it needs '+pct(p.need)+' to break even.</p>')
+    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n))+'</p>').join('')
+    +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +versus(r)
+    +'<p class="dim">Line saved '+time(r.seen)+(o&&s===r.side?'. First seen at '+o.line+(o.price==null?'':' ('+odds(o.price)+')')+', '+time(o.at):'')+'.</p>'
+    +(r.recent.length?'<div class="last" tabindex="0" aria-label="Last '+r.recent.length+' games, newest first">'+r.recent.map(g=>'<div class="'+((s==='over'?g.value>r.line:g.value<r.line)?'won':'')+'"><b>'+g.value+'</b>'+(g.ha==='H'?'vs ':'at ')+esc(g.opp)+'<br>'+new Date(g.date+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})+'</div>').join('')+'</div>':'')+'</div>'}
+
+function empty(){
+  const rows=live(),old='<a href="/">old dashboard</a>';
+  const get='Points and threes lines only come in when you tap <b>update all lines</b> on the '+old+' (it uses odds credits).';
+  if(!rows.length)return '<p>No lines for games still to start.</p><p>Rebounds and assists are saved by themselves when DraftKings posts them, up to two days ahead. '+get+'</p>';
+  if(F.stat&&!rows.some(r=>r.stat===F.stat))return '<p>No '+STAT[F.stat]+' lines for games still to start.</p><p>'+(F.stat==='pts'||F.stat==='fg3m'?get:'They are saved by themselves when DraftKings posts them.')+'</p><button data-do="stat">Show all markets</button>';
+  if(F.view==='picks')return '<p>No model picks match these filters.</p><button data-do="all">Show all lines</button> <button data-do="clear">Clear filters</button>';
+  return '<p>No lines match these filters.</p><button data-do="clear">Clear filters</button>'}
+
+function draw(){
+  if(!D)return;
+  const rows=live(),games=new Map(rows.map(r=>[r.event,r]));
+  shown=[...games.keys()].join();
+  if(F.game&&!games.has(F.game))F.game='';
+  $('#game').innerHTML='<option value="">All games</option>'+[...games.values()].sort((a,b)=>Date.parse(a.tip)-Date.parse(b.tip)).map(r=>'<option value="'+esc(r.event)+'">'+esc(match(r))+', '+time(r.tip)+'</option>').join('');
+  for(const id of ['game','stat','min','sort'])$('#'+id).value=F[id];
+  for(const id of ['view','side','period'])for(const b of $('#'+id).children)b.setAttribute('aria-pressed',b.dataset.v===F[id]);
+  $('#h-hit').textContent='Hit, '+PERIOD[F.period];
+  const got=ORDER.filter(s=>D.updated[s]&&rows.some(r=>r.stat===s)),none=ORDER.filter(s=>!got.includes(s));
+  $('#updated').innerHTML=(got.length?'Lines last updated: '+got.map(s=>STAT[s]+' '+time(D.updated[s])).join(', ')+'.'+(none.length?' No '+none.map(s=>STAT[s]).join(' or ')+' lines yet.':''):'No lines right now.')
+    +(rows.length&&!D.injuries_as_of?' <span class="over">No current injury list, so absences are not counted.</span>':'')+(failed?' <span id="trouble">'+esc(failed)+'</span>':'');
+  const list=pick();let last=null,html='';
+  for(const item of list){
+    const r=item[0],group=F.sort==='time'?r.event:F.sort==='stat'?r.stat:'';
+    if(group&&group!==last){
+      const all=list.filter(([x])=>(F.sort==='time'?x.event:x.stat)===group),n=all.length,what=F.view==='picks'?'pick':'line';
+      html+='<h2>'+(F.sort==='time'?esc(match(r))+', '+time(r.tip):cap(STAT[r.stat]))+'<span>'+n+' '+what+(n===1?'':'s')+(F.sort==='time'?', saved '+time(all.map(([x])=>x.seen).sort()[0]):'')+'</span></h2>';last=group}
+    html+=row(item)}
+  $('#list').innerHTML=html||'<div class="empty">'+empty()+'</div>'}
+
+function set(k,v){F[k]=v;try{localStorage.setItem('picks',JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,F[k]]))))}catch(e){}draw()}
+for(const id of ['view','side','period'])$('#'+id).onclick=e=>{const b=e.target.closest('button');if(b)set(id,b.dataset.v)};
+for(const id of ['game','stat','min','sort'])$('#'+id).onchange=e=>set(id,e.target.value);
+$('#q').oninput=e=>set('q',e.target.value);
+$('#list').addEventListener('toggle',e=>{const k=e.target.dataset.k;if(k)open[e.target.open?'add':'delete'](k)},true);
+$('#list').onclick=e=>{const b=e.target.closest('[data-do]');if(!b)return;
+  if(b.dataset.do==='all')set('view','all');else if(b.dataset.do==='stat')set('stat','');
+  else{Object.assign(F,{game:'',q:'',min:0,side:'both'});$('#q').value='';set('stat','')}};
+
+let busy=false;
+async function load(){
+  if(busy)return;busy=true;
+  try{const a=await fetch('/api/picks'),d=await a.json();if(!a.ok)throw Error(d.error);D=d;skew=Date.parse(d.now)-Date.now();failed='';loadedAt=Date.now()}
+  catch(e){failed='Could not refresh just now. It tries again by itself.';if(!D)$('#updated').textContent='The lines could not be loaded. It tries again by itself.'}
+  busy=false;draw()}
+// Drop games as they start, and get new lines and changed start times every few minutes. Phones stop timers in the background, so look again on return.
+function tick(){
+  if(D&&[...new Set(live().map(r=>r.event))].join()!==shown)draw();
+  if(!document.hidden&&Date.now()-loadedAt>(D&&!failed?180000:15000))load()}
+setInterval(tick,5000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+load();
+</script>
+</body>
+</html>

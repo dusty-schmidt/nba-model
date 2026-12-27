@@ -18,6 +18,29 @@ Treat the picks as a list to look into, not bets to place. The app never places 
 
 Nothing to start: it is always on, and comes back by itself after a reboot.
 
+## The daily page
+
+**http://mothership:8100/picks** shows only what is coming up: the model's picks for games that have not started, or
+every saved line if you tap **All lines**. A game leaves the page when it starts. **Old dashboard**, at the top, opens
+everything else.
+
+- **Over / Under** splits the picks. With **All lines** it shows that side of every line, picked or not.
+- **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
+  the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
+  and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
+- Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
+- A yellow **⚠** counts the warnings on a pick. Tap the player to read them, with the model's chance, who is out, when
+  the line was saved and the last 10 results.
+- An opened player also shows what the opponent allows similar players: "Primary scorers average 6.9 assists per 36
+  minutes. Brooklyn allows them 7.0." Both sides are total stat over total minutes this season, from games of 10 minutes
+  or more before this one, without the player you opened. If the players that team faced are usually well above or below
+  the average for their type, it says what they usually do. Under 20 games or 10 players is marked a small sample; under
+  8 games or 5 players shows no number. Newer players have no type yet, so they get all players. It never changes a pick:
+  the points and rebounds projections already have a small opponent adjustment, and assists and threes have none, because
+  adding one did not reliably make them more accurate.
+- A pick is the same as on **Best bets**: value of 3 or more. The page never spends credits, so points and threes
+  show up only after **update all lines** on the old dashboard.
+
 ## Find bets for a night
 
 1. Open **Best bets**.

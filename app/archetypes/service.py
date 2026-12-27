@@ -282,6 +282,7 @@ PHRASE = {
     "pass36": "pass volume",
     "rimd36": "rim contests",
 }
+PLAIN = {"hub big": "high-usage big"}  # for people who have not seen the archetypes
 SAME = {"ast36": "passing", "pass36": "passing"}
 
 
@@ -451,6 +452,21 @@ def clusters():
         c["desc"] = d.get("desc", "")
     _cache["arch"] = {"k": k, "clusters": out}
     return _cache["arch"]
+
+
+def plurals():
+    """{archetype: its name in the plural}. Archetypes that share a name are told apart by the first
+    trait the others lack, if there is one."""
+    found, out = clusters()["clusters"], {}
+    base = {c["arch"]: PLAIN.get(c["name"].split(" (")[0], c["name"].split(" (")[0]) for c in found}
+    traits = {c["arch"]: c["desc"].split("; ") for c in found}
+    for a, name in base.items():
+        twins = [t for b, other in base.items() if b != a and other == name for t in traits[b]]
+        own = next((t for t in traits[a] if t not in twins and t.startswith(("high ", "low "))), None)
+        trait = own and own.replace("high ", "more ", 1).replace("low ", "less ", 1)
+        plural = "similar players" if name.startswith("cluster") else name + "s"
+        out[a] = f"{plural} ({trait})" if twins and own else plural
+    return out
 
 
 def scatter():
