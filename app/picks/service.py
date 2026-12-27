@@ -2,12 +2,14 @@
 
 The projections, chances and the choice of side all come from app/bets; this adds the other side of
 each line, how often each side has won lately, the lines the model won't rate, and, as background, how
-the opponent allows players like this one (app/matchups). It only reads.
+the opponent allows players like this one (app/matchups). It also says what "Update all lines" will cost
+and how lines moved with it; the update itself is app/bets' own. It only reads.
 """
 from app import names, store
 from app.archetypes import service as archetypes
 from app.bets import feed
 from app.bets import service as bets
+from app.config import settings
 from app.matchups import service as matchups
 from app.projections import service as projections
 
@@ -99,6 +101,74 @@ def _versus(con, rows, season):
                            "counted": r["stat"] in projections.OPPONENT_K}
 
 
+def update(con):
+    """What "Update all lines" will cost: it covers the soonest night with games still to start. The page
+    multiplies, so the cost drops as games start."""
+    night, now = next(iter(feed.nights(con)), None), feed.stamp(feed.now())
+    tips = sorted(c for (c,) in con.execute("select commence from prop_events where commence > ?", (now,))
+                  if feed.game_date(c) == night)
+    last = con.execute("select max(fetched_at) from prop_fetches where credits_left is not null").fetchone()[0]
+    # Credits start again on the 1st (UTC), so what was left last month says nothing.
+    known = last is not None and last[:7] == now[:7]
+    return {"night": night, "tips": tips, "each": len(feed.MARKETS), "has_key": bool(settings.odds_api_key),
+            "credits_left": feed.credits_left(con) if known else None}
+
+
+def moves(night):
+    """What the night's latest update of every stat changed. Of the value picks kept on each player's first
+    line, how many lines went toward or away from the pick: since that first line, and since the last save
+    before the update. Only lines the update itself got count, so a game that failed is left out.
+    "new" counts the lines saved for the first time, which have nothing to be compared with; without any
+    "saved_between", the last save before the update was the first, so both comparisons are the same."""
+    con = store.connect()
+    at, whole = con.execute("select fetched_at, kind = 'all' from prop_fetches where night=? and kind in "
+                            "('all', 'part') order by fetched_at desc, rowid desc limit 1",
+                            (night,)).fetchone() or (None, None)
+    if not at:
+        return {"at": None}
+    lines, saves = {}, {}
+    events = [e for (e,) in con.execute("select distinct event_id from prop_lines where fetched_at=?", (at,))]
+    for event, stat, player, seen, *line in con.execute(
+            "select event_id, stat, player, fetched_at, line, over_price, under_price from prop_lines "
+            f"where event_id in ({','.join('?' * len(events))}) and fetched_at <= ?", (*events, at)):
+        lines.setdefault((event, stat, player), {}).setdefault(seen, []).append(line)
+        saves.setdefault((event, stat), set()).add(seen)
+    new = dict.fromkeys(bets.STATS, 0)
+    for (_, stat, _), by in lines.items():
+        new[stat] += list(by) == [at]
+    out = {"at": at, "new": new, "first": dict.fromkeys(("toward", "away", "same"), 0),
+           "last": dict.fromkeys(("toward", "away", "same"), 0), "gone": 0, "saved_between": 0, "picks": []}
+    for event, stat, player, seen, side, line, price in con.execute(
+            "select event_id, stat, player, seen, side, line, price from prop_picks "
+            f"where event_id in ({','.join('?' * len(events))}) and gap >= ? and seen < ? order by player",
+            (*events, bets.VALUE, at)):
+        def saved(when):
+            """The pick's side as saved then: the line nearest the pick's, if several were up."""
+            up = [(n, p) for n, *prices in lines.get((event, stat, player), {}).get(when, ())
+                  if (p := prices[side == "under"]) is not None]
+            return min(up, key=lambda x: abs(x[0] - line), default=None)
+
+        newest = saved(at)
+        if not newest:
+            # Not there any more: taken down, unless the update did not get this stat at all.
+            out["gone"] += at in saves.get((event, stat), ()) or bool(whole)
+            continue
+        previous = max(s for s in saves[event, stat] if s < at)
+        before = saved(previous)
+        out["saved_between"] += previous != seen
+        first = bets.direction(side, line, price, *newest)
+        last = bets.direction(side, *before, *newest) if before else None
+        out["first"][first] += 1
+        if last:
+            out["last"][last] += 1
+        if first != "same" or last not in ("same", None):
+            out["picks"].append({
+                "event": event, "stat": stat, "name": player, "side": side, "first": first, "last": last,
+                "was": {"line": line, "price": price}, "now": dict(zip(("line", "price"), newest)),
+                "before": before and dict(zip(("line", "price"), before))})
+    return out
+
+
 def upcoming():
     """Every line for games still to start, soonest first, best value first within a game."""
     con = store.connect()
@@ -123,4 +193,4 @@ def upcoming():
         r["recent"] = [{k: g[k] for k in ("date", "opp", "ha", "value")} for g in games[:10]]
     rows.sort(key=lambda r: (r["tip"], r["event"], -max((s.get("gap", -1) for s in r["sides"].values()), default=-1)))
     return {"now": feed.stamp(feed.now()), "season": season, "value": bets.VALUE, "updated": updated,
-            "injuries_as_of": injuries_as_of, "rows": rows}
+            "update": update(con), "injuries_as_of": injuries_as_of, "rows": rows}
