@@ -23,6 +23,7 @@ and print their numbers; run any of them with `uv run python -m research.<name>`
 - `archetype_value.py` — does archetype membership predict next-season impact? (+0.004 R2: barely.)
 - `pace.py` — does the expected pace of a game help? No reliable gain on any stat.
 - `implied.py` — do game spreads and totals help? Assists perhaps; nothing worth shipping yet.
+- `teammates.py` — who gets a missing teammate's minutes? Plan and results: `teammates.md`. Not shipped.
 - `fantasy.py` — fantasy points per minute and game-to-game volatility, by player.
 - `validate.py` — ESPN vs official cross-check (68 shared games, 0 mismatches).
 
