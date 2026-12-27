@@ -1,7 +1,7 @@
 """picks: what the picks page shows: every stored line for a game that has not started.
 
 The projections, chances and the choice of side all come from app/bets; this adds the other side of
-each line, how often each side has won lately, the lines the model won't rate, and, as background, how
+each line, where it was first saved, how often each side has won lately, the lines the model won't rate, and, as background, how
 the opponent allows players like this one (app/matchups). It also says what "Update all lines" will cost
 and how lines moved with it; the update itself is app/bets' own. It only reads.
 """
@@ -11,7 +11,6 @@ from app.bets import feed
 from app.bets import service as bets
 from app.config import settings
 from app.matchups import service as matchups
-from app.projections import service as projections
 
 LAST = (10, 5)
 
@@ -41,8 +40,10 @@ def _logs(con, pids):
     return logs
 
 
-def _sides(bet, prices):
-    """The price, chance and value of each side with a price; a line the model can't rate has only prices."""
+def _sides(bet, prices, line, first):
+    """The price, chance and value of each side with a price; a line the model can't rate has only prices.
+    With an earlier save, "was" is the same side in it, and "move" which way the line went since for a bet
+    on that side: bets.direction(), or None when the first save had no price to compare."""
     out = {}
     for side, price in prices.items():
         if price is None:
@@ -52,6 +53,10 @@ def _sides(bet, prices):
             chance = bet["chance"] if side == bet["side"] else round(1 - bet["chance"], 3)
             gap = bet["gap"] if side == bet["side"] else round(chance - bets.break_even(price), 3)
             out[side].update(chance=chance, need=round(bets.break_even(price), 3), gap=gap)
+        if first:
+            was, old = first["line"], first[side]
+            out[side]["was"] = {"line": was, "price": old}
+            out[side]["move"] = None if old is None and was == line else bets.direction(side, was, old, line, price)
     return out
 
 
@@ -61,12 +66,18 @@ def _night(con, stat, night, abbrev, people):
     found = bets.best(stat, night)
     rated = {(b["event"], b["player"], b["line"]): b for b in found["bets"]}
     why = {(u["name"], u["line"]): u["why"] for u in found["unrated"]}
+    firsts = feed.first_lines(con, stat, {row[0] for row in lines})
+    kept = {(e, p): (side, was) for e, p, side, was in con.execute(
+        "select event_id, player, side, line from prop_picks where stat=? and gap >= ?", (stat, bets.VALUE))}
     rows = []
     for event, seen, tip, home, away, player, line, over, under in lines:
         bet = rated.get((event, player, line))
         if not bet and (player, line) not in why:
             continue  # the game started while the lines were being rated
         ids = people.get(names.plain(player), [])
+        first = dict(zip(("at", "line", "over", "under"), firsts[event, player]))
+        first = first if first["at"] < seen else None
+        picked = kept.get((event, player))
         rows.append({
             "event": event, "stat": stat, "night": night, "tip": tip, "seen": seen, "line": line,
             "home": abbrev.get(home.split()[-1], home), "away": abbrev.get(away.split()[-1], away),
@@ -75,8 +86,10 @@ def _night(con, stat, night, abbrev, people):
             "proj": bet["proj"] if bet else None, "side": bet["side"] if bet else None,
             "pick": bool(bet) and bet["gap"] >= bets.VALUE, "why": None if bet else why[player, line],
             "notes": bet["notes"] if bet else [], "out": bet["out"] if bet else [],
-            "opened": bet["opened"] if bet else None,
-            "sides": _sides(bet, {"over": over, "under": under})})
+            # When the first copy was saved, if it is not this one; and the pick made on it, if it was the other side.
+            "first": first and first["at"],
+            "switched": dict(zip(("side", "line"), picked)) if bet and picked and picked[0] != bet["side"] else None,
+            "sides": _sides(bet, {"over": over, "under": under}, line, first)})
     return found, rows
 
 
@@ -97,8 +110,7 @@ def _versus(con, rows, season):
             arch, opp = kinds.get(r["pid"]), r["home"] if r["team"] == r["away"] else r["away"]
             r["versus"] = {**matchups.versus(games[r["night"]], r["stat"], opp, arch, r["pid"]),
                            "place": matchups.place(teams[opp]),
-                           "group": None if arch is None else names_.get(arch, "similar players"),
-                           "counted": r["stat"] in projections.OPPONENT_K}
+                           "group": None if arch is None else names_.get(arch, "similar players")}
 
 
 def update(con, night=None):

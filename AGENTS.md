@@ -102,7 +102,7 @@ or removing a feature touches one place.
   and its CLI.
 - `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
 - `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
-  (which decides the picks), with the other side of each line and hit counts for the season, last 10 and last 5.
+  (which decides the picks), with both sides of each line now and when first saved, and hit counts for the season, last 10 and last 5.
   `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
   It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`

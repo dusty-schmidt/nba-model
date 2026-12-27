@@ -32,6 +32,9 @@ summary::-webkit-details-marker{display:none}
 .warn{flex:none;font-size:13px;font-weight:400;color:var(--over);margin-left:6px}
 .more{padding:2px 0 16px;font-size:14px}
 .more p{padding-top:6px;max-width:70ch}
+.more b{font-weight:650}
+.moves{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:8px}
+.moves .cue{grid-column:1/-1}
 .last{display:flex;gap:6px;overflow-x:auto;padding-top:10px}
 .last div{flex:0 0 52px;text-align:center;background:var(--raise);border-radius:6px;padding:5px 2px;font-size:11px;color:var(--dim);line-height:1.35}
 .last b{display:block;font-size:16px;color:var(--dim)}
@@ -141,32 +144,37 @@ function row([r,s]){
   const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|'),warn=notes(r,s);
   const team=r.team?r.team+(r.team===r.home?' vs '+r.away:' at '+r.home):match(r);
   return '<details data-k="'+esc(key)+'"'+(open.has(key)?' open':'')+'><summary>'
-    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; '))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
+    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; ').replace(': their role may differ',''))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
     +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
     +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
     +strip(r,s)
     +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
     +'</summary>'+more(r,s,p,h,warn)+'</details>'}
 
-// What the opponent allows players like this one, beside their league average. It must not read as a reason for the pick.
+// What the opponent allows players like this one, beside their league average.
 function versus(r){
   const v=r.versus;if(!v)return'';
-  const who=v.group?cap(v.group):'Players',f=x=>x.toFixed(1),say=v.place[0].toUpperCase()+v.place.slice(1)+(v.place.startsWith('the ')?' allow':' allows');
-  if(!v.enough)return '<p>'+say+' '+esc(v.group||'players')+': not enough games yet this season ('+v.games+').</p>';
-  const list=v.who.map(esc),also=v.group&&list.length>1?', including '+list.slice(0,-1).join(', ')+' and '+list[list.length-1]:'';
-  return '<p>'+esc(who)+' average '+f(v.league)+' '+STAT[r.stat]+' per 36 minutes. <b>'+say+' them '+f(v.allowed)+'.</b>'+(v.chance&&v.allowed!==v.league?' That gap could just be chance.':'')+'</p>'
-    +(v.faced===null?'':'<p>The ones '+v.place+' faced usually average '+f(v.faced)+', so compare with that.</p>')
-    +'<p class="dim">'+(v.small?'Small sample: ':'')+v.games+' games this season by '+v.players+' players'+also+'.'+(v.group?'':' '+esc(r.name)+' is too new to have a player type.')
-    +' '+(v.counted?'The '+STAT[r.stat]+' projection already includes a small adjustment for the opponent.':'Teams do differ, but the '+STAT[r.stat]+' projection has no opponent adjustment: adding one did not reliably make it more accurate.')+'</p>'}
+  const who=v.group||'all players',them=v.group?'them ':'',say=esc(cap(v.place))+(v.place.startsWith('the ')?' allow ':' allows ');
+  return v.enough?'<p>'+esc(cap(who))+' average '+v.league.toFixed(1)+' '+STAT[r.stat]+' per 36. <b>'+say+them+v.allowed.toFixed(1)+'</b> ('+v.games+' games).</p>'
+    :'<p>'+say+esc(who)+': too few games to say.</p>'}
+
+// Where the line was first saved and where it is now, at this side's prices.
+const MOVE={toward:'toward',away:'away from'};
+function moves(r,s,p){
+  if(!r.first)return '<p>One line saved so far, '+time(r.seen)+'.</p>';
+  const line=(l,x,t)=>'<span class="dim">'+l+'</span><b>'+x.line+'</b><span>'+(x.price===null?'no price':odds(x.price))+'</span><span class="dim">'+t+'</span>',mine=s===r.side&&r.pick;
+  return '<div class="moves">'+line('First saved',p.was,time(r.first))+line('Now',{line:r.line,price:p.price},time(r.seen))
+    +(p.move?'<b class="cue">'+(p.move==='same'?'Same as first saved':'Moved '+MOVE[p.move]+' the '+(mine?'pick':s))+'</b>':'')+'</div>'
+    +(mine&&r.switched?'<p>The first pick was '+r.switched.side+' '+r.switched.line+'.</p>':'')}
 
 function more(r,s,p,h,warn){
-  const pct=x=>Math.round(100*x)+'%',o=r.opened;
+  const pct=x=>Math.round(100*x)+'%';
   return '<div class="more" style="--c:var(--'+s+')">'
-    +(p.gap===undefined?'<p>Not rated by the model: '+esc(r.why)+'.</p>':'<p>The model gives this '+pct(p.chance)+'. At '+odds(p.price)+' it needs '+pct(p.need)+' to break even.</p>')
-    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n))+'</p>').join('')
-    +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
+    +moves(r,s,p)
     +versus(r)
-    +'<p class="dim">Line saved '+time(r.seen)+(o&&s===r.side?'. First seen at '+o.line+(o.price==null?'':' ('+odds(o.price)+')')+', '+time(o.at):'')+'.</p>'
+    +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n.replace(': their role may differ','')))+'</p>').join('')
     +(r.recent.length?'<div class="last" tabindex="0" aria-label="Last '+r.recent.length+' games, newest first">'+r.recent.map(g=>'<div class="'+((s==='over'?g.value>r.line:g.value<r.line)?'won':'')+'"><b>'+g.value+'</b>'+(g.ha==='H'?'vs ':'at ')+esc(g.opp)+'<br>'+new Date(g.date+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})+'</div>').join('')+'</div>':'')+'</div>'}
 
 function empty(){

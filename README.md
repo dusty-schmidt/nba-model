@@ -33,14 +33,16 @@ everything else.
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
 - Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
-- A yellow **⚠** counts the warnings on a pick. Tap the player to read them, with the model's chance, who is out, when
-  the line was saved and the last 10 results.
-- An opened player also shows what the opponent allows similar players: "Primary scorers average 6.9 assists per 36
-  minutes. Brooklyn allows them 7.0." Both sides are total stat over total minutes this season, from games of 10 minutes
-  or more before this one, without the player you opened. If the players that team faced are usually well above or below
-  the average for their type, it says what they usually do. Under 20 games or 10 players is marked a small sample; under
-  8 games or 5 players shows no number. Newer players have no type yet, so they get all players. It never changes a pick:
-  the points and rebounds projections already have a small opponent adjustment, and assists and threes have none, because
+- Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
+  where it is **now** at that side's price, who is out, any warnings (counted by the yellow **⚠**) and the last 10 results.
+- **First saved** is the first copy the app took of the line, not always DraftKings' own opening line. **Toward the pick**
+  means the same bet now costs more: the line moved the pick's way, or at the same line its price got worse. With only one
+  copy so far, it says so. If the model picked the other side on the first line, it says that too.
+- An opened player also shows what the opponent allows similar players: "Primary scorers average 6.9 assists per 36.
+  Brooklyn allows them 7.0 (27 games)." Both sides are total stat over total minutes this season, from games of 10
+  minutes or more before this one, without the player you opened. Under 8 games or 5 players shows no number. Newer
+  players have no type yet, so they get all players. The points and rebounds projections have a small opponent
+  adjustment; assists and threes have none, because
   adding one did not reliably make them more accurate.
 - A pick is the same as on **Best bets**: value of 3 or more. Points and threes show up only after
   **Update all lines**.
