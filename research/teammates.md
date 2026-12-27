@@ -76,8 +76,8 @@ shuffled among teammates, 20 times with t and b frozen: D's gain over C should v
 Held out: 2025-26 (October 21 to April 12, 20,358 player-games, 164 dates) and 2026-27 (October 20 to December 26,
 8,050, 63 dates). A and B gave 2025-26's scores in `README.md` to the last digit. Every table: `teammates_results.txt`.
 
-**In short.** The owner is right that minutes matter: counting them properly beats the live method on every stat. He is
-right that a guard's minutes go first to guards: a big gets about 1 more, a guard about 3. But a big is not untouched, and
+**In short.** The owner is right that minutes matter: counting them properly beats the live method on every stat. Also
+right: a guard's minutes go first to guards: a big gets about 1 more, a guard about 3. But a big is not untouched, and
 handing the minutes to similar players improves the projections only a little over handing them out by playing time (reliably
 for assists only). The live method seems to give bigs too many points when a lead guard sits; that is a lean, not proven.
 
@@ -192,7 +192,7 @@ The role score calls 47 of 158 listed guards wings, so here are the same nights 
 | 10 to 15 guard | bigs | 51 | +2.2 [1.1, 3.3] | +0.4 [-1.0, 2.0] | +0.42 | +0.34 |
 
 Players averaging 5 to 15 gain most: +4.5 alike, +2.0 unlike; by listed position +5.0 for bench guards when a 28+ guard sits (n = 98),
-+8.0 for bench bigs when a 28+ big does (n = 39). When a 10 to 15 minute player sits, role shows no pattern and points barely move.
++8.0 for bench bigs when a 28+ big does (n = 39). When a 10 to 15 minute player sits, role shows no clear pattern and the gain in points is not clear of zero.
 Bigs gain points here and yet the live method overshoots: this is against ordinary nights, the lean above
 against a projection that already follows recent minutes, on every night a guard is out and not just clean single absences.
 
