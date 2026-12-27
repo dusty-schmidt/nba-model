@@ -42,7 +42,8 @@ everything else.
   Brooklyn allows them 7.0 (27 games)." Both sides are total stat over total minutes this season, from games of 10
   minutes or more before this one, without the player you opened. Under 8 games or 5 players shows no number. Newer
   players have no type yet, so they get all players. The points and rebounds projections have a small opponent
-  adjustment; assists and threes have none, because adding one did not reliably make them more accurate.
+  adjustment; assists and threes have none, because
+  adding one did not reliably make them more accurate.
 - A pick is the same as on **Best bets**: value of 3 or more. The page never spends credits, so points and threes
   show up only after **update all lines** on the old dashboard.
 
