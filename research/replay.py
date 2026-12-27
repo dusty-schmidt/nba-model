@@ -7,11 +7,12 @@ Usage: DATA_DIR=<a copy> python -m research.replay <teammates' folder> <reports'
   match    games with a report, names found, and who was listed against who sat
   build    pick W and t on 2024-25 reports, then every method's projections
   score    the tables, with subsets by the reported list and by who really sat
-  doubt    (secondary) Questionable players counted as partly missing, at the rate they sat before then
+  table    every listed player before every game as a CSV in the reports' folder, for other work
   compare  how much of the hindsight gain is left, and which method the rule ships
 """
 import bisect
 import collections
+import csv
 import json
 import re
 import sys
@@ -24,7 +25,6 @@ from app.injuries import official
 from app.injuries.service import is_out
 from app.projections import absences, service
 from research import teammates
-from research.opptest import interval
 from research.teammates import OUT_FROM, OUT_FROM_LIVE, POOL_FROM, POOL_GAMES, SEASONS, League, load, save
 
 FROZEN, BETTER_BY = (10, 2.0), 0.005
@@ -65,16 +65,10 @@ class Reports:
 class Reported(League):
     """A League whose tonight is the report. Earlier nights are still who played."""
 
-    def __init__(self, con, reports, sits=None):
+    def __init__(self, con, reports):
         super().__init__(con)
         self.reports = reports
-        self.sits = sits or {}  # day -> how often Questionable players sat before it; empty: they play
         self._in = {}
-
-    def doubtful(self, team, day):
-        """The team's players listed Questionable tonight."""
-        status, teams = self.reports.nights.get((team, day), ({}, {}))
-        return {p for p, word in status.items() if word == "Questionable" and teams[p] == team}
 
     def now_with(self, pid, day):
         end = bisect.bisect_left(self.days[pid], day)
@@ -114,12 +108,11 @@ class Reported(League):
             return {}
         count = collections.Counter(j for d in past for j in self.here[team][d])
         tonight = self._in.setdefault((team, day, least), set(self.night(team, day, least)[0]))
-        unsure = self.doubtful(team, day) if self.sits else ()
         found = {}
         for j in set(count) | tonight:
             u = self.usual(j, day) if j != pid else None
             if u is not None and u[0] >= least:
-                share = count[j] / len(past) - (j in tonight) * (1 - self.sits[day] if j in unsure else 1)
+                share = count[j] / len(past) - (j in tonight)
                 if share:
                     found[j] = u[0] * share
         return dict(sorted(found.items()))
@@ -138,13 +131,10 @@ def live_rows(con, lg, table):
             days, listed = lg.team_days[team], lg.reports.out(team, day)
             at = bisect.bisect_left(days, day)
             seen = set().union(*(lg.here[team][d] for d in days[max(0, at - absences.RECENT):at]))
-            regulars[team, day] = [p for p in sorted(seen) if p in listed or lg.now_with(p, day) != team], \
-                [p for p in sorted(seen) if lg.sits and p in lg.doubtful(team, day)]
+            regulars[team, day] = [p for p in sorted(seen) if p in listed or lg.now_with(p, day) != team]
         if pid not in history:
             history[pid] = gone._history(pid)
-        missing, unsure = (gone._sum([p for p in some if p != pid], day) for some in regulars[team, day])
-        if lg.sits:
-            missing = missing + lg.sits[day] * unsure
+        missing = gone._sum([p for p in regulars[team, day] if p != pid], day)
         for t in absences.STATS:
             G[t][k] = gone._against_usual(missing, history[pid][max(0, n - absences.WINDOW):n], t)
     G["mins"] = G["pts"][:, [0, 2]]
@@ -201,61 +191,29 @@ def build(con, first, keep, lg):
     save(keep, "boost", {**refit, **more})
 
 
-def sit_rates(lg):
-    """{day: share of the Questionable (10+ minutes) who sat on all days before it}, a half until 50 are known."""
-    found = collections.defaultdict(list)
-    for team, day in lg.reports.nights:
-        if day not in lg.here[team]:
-            continue
-        for p in lg.doubtful(team, day):
-            u = lg.usual(p, day)
-            if u is not None and u[0] >= OUT_FROM:
-                found[day].append(p not in lg.here[team][day])
-    rates, sat, total = {}, 0, 0
-    for day in sorted({d for days in lg.team_days.values() for d in days}):
-        rates[day] = sat / total if total >= 50 else 0.5
-        sat, total = sat + sum(found[day]), total + len(found[day])
-    return rates
-
-
-def doubt(con, first, keep, reports):
-    plain = Reported(con, reports)
-    rates = sit_rates(plain)
-    print("Questionable players sat, all days before: " + ", ".join(
-        f"{d} {rates[d]:.1%}" for d in sorted(rates) if d in {min(x for x in rates if x >= s[1]) for s in SEASONS} | {max(rates)}))
-    partly = keep / "partly"
-    partly.mkdir(exist_ok=True)
-    lg = Reported(con, reports, rates)
-    refit, _ = own_method(con, first, partly, lg)
-    (partly / "picked.json").write_text((keep / "picked.json").read_text())
-    teammates.League, teammates.SHUFFLES = lambda _: lg, 0
-    teammates.all_figures(con, partly)
-    save(partly, "boost", refit)
-    table, X, Y, curves, _, now, _, main_, _ = teammates.everything(keep)
-    part = teammates.everything(partly)[5]
-    day, months = table["day"], np.array([d[:7] for d in table["day"]])
-    near = []
-    for pid, n, d in zip(table["pid"].tolist(), table["n"].tolist(), day.tolist()):
-        us = [plain.usual(p, d) for p in plain.doubtful(plain.teams[pid][n], d) if p != pid]
-        near.append(any(u is not None and u[0] >= 15 for u in us))
-    print("counting Questionable teammates as partly missing: gain over counting them as playing, 15+ minute players")
-    for name, chosen in (("all games", np.ones(len(day), bool)), ("a 15+ teammate Questionable", np.array(near))):
-        for t in teammates.TARGETS:
-            for v in ("B", "B refit", "C", "D", "E", "D (15+ list)", "E (15+ list)"):
-                cells = []
-                for season, low, high in SEASONS:
-                    k = np.flatnonzero(main_ & chosen & (day >= low) & (day < high))
-                    if (v, t) not in now:
-                        continue
-                    gain = (np.abs(now[v, t] - Y[t]) - np.abs(part[v, t] - Y[t]))[k]
-                    text = "abs {:+.4f} [{:+.4f}, {:+.4f}]".format(gain.mean(), *interval(day[k], gain))
-                    if t != "mins":
-                        gain = (teammates.briers(now[v, t], t, X, Y, curves, months, k)
-                                - teammates.briers(part[v, t], t, X, Y, curves, months, k))[k]
-                        text = "Brier {:+.5f} [{:+.5f}, {:+.5f}] ".format(gain.mean(), *interval(day[k], gain)) + text
-                    cells.append(f"{season} n={len(k)} {text}")
-                if cells:
-                    print(f"  {name:28} {t:4} {v:13} " + " | ".join(cells))
+def table(con, folder, cutoff, reports):
+    """players_<cutoff>.csv: a row a listed player; games_<cutoff>.csv: a row a team, saying if it had filed."""
+    people, said, label = names.players(con), {}, cutoff.replace(" ", "_")
+    with (open(folder / f"players_{label}.csv", "w", newline="") as one,
+          open(folder / f"games_{label}.csv", "w", newline="") as two):
+        players, games = csv.writer(one), csv.writer(two)
+        columns = ["report_time", "game_date", "tip", "away", "home", "team"]
+        players.writerow([*columns, "player", "status", "espn_id"])
+        games.writerow([*columns, "filed"])
+        for key, game in reports.index.items():
+            day, away, home = key.split()
+            if cutoff not in game:
+                continue
+            name = f"at_{game[cutoff].replace(' ', '_').replace(':', '')}"
+            if name not in said:
+                said[name] = official.read(reports.texts[name], con)
+            listed, filed = said[name]
+            for team in (away, home):
+                start = [game[cutoff], day, game["tip"], away, home, team]
+                games.writerow([*start, int(team in filed)])
+                for who, word in ((w, s) for t, w, s in listed if t == team and team in filed):
+                    ids = people.get(names.plain(who), [])
+                    players.writerow([*start, who, word, ids[0] if len(ids) == 1 else ""])
 
 
 def espn_words(con):
@@ -389,7 +347,7 @@ def main(first, folder, cutoff, steps):
     keep = first / cutoff.replace(" ", "_")
     keep.mkdir(exist_ok=True)
     con = store.connect()
-    if set(steps) & {"match", "build", "doubt"}:
+    if set(steps) & {"match", "build", "table"}:
         reports = Reports(con, Path(folder), cutoff)
         lg = Reported(con, reports)
     for step in steps:
@@ -397,8 +355,8 @@ def main(first, folder, cutoff, steps):
             match(con, lg, reports, cutoff)
         elif step == "build":
             build(con, first, keep, lg)
-        elif step == "doubt":
-            doubt(con, first, keep, reports)
+        elif step == "table":
+            table(con, Path(folder), cutoff, reports)
         elif step == "score":
             score(con, first, keep)
         elif step == "compare":

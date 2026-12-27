@@ -289,7 +289,4 @@ absolute error, any stat) on nights only under-15s are out; then the lowest Brie
 Also reported: games with a usable report, names matched, absences of 15+ and 10 to 15 minute players that were listed, listed
 players who played, and the share of the hindsight gain over **A** and over **B** that is left.
 
-**Secondary, added before any result, with no say in the rule or the choice.** Questionable players: how often they sat, and
-whether counting their minutes as partly missing beats counting them as playing. The share is how often Questionable players (10+
-minutes) sat on all earlier dates, a half until 50 are known. Everything else, W and t included, stays as in the main version.
-Day-To-Day is ESPN's word, not the report's: only the four days of saved lists can say anything about it.
+A secondary check on Questionable players was planned here and dropped before it ran: another branch tests that.

@@ -52,7 +52,6 @@ def league(report):
     lg.teams = {p: ["AAA"] * len(d) for p, d in lg.days.items()}
     lg.team_days = {"AAA": nights}
     lg.usual = lambda pid, day: np.full(9, 30.0)
-    lg.sits = {}
     lg._night, lg._in, lg.reports = {}, {}, Said({("AAA", nights[-1]): (report, {p: "AAA" for p in report})})
     return lg
 
@@ -73,10 +72,3 @@ def test_no_report_means_nothing_is_known():
     lg = league({})
     lg.reports = Said({})
     assert lg.opened(1, 9, 9, 10) == {} and lg.night("AAA", "2026-01-10", 10) == ([], {})
-
-
-def test_a_questionable_teammate_leaves_only_the_share_of_minutes_he_is_likely_to_miss():
-    lg = league({4: "Questionable"})
-    assert np.isclose(lg.opened(1, 9, 5, 10)[4], 30.0 * (4 / 5 - 1))
-    lg.sits = {"2026-01-10": 0.4}
-    assert np.isclose(lg.opened(1, 9, 5, 10)[4], 30.0 * (4 / 5 - 0.6))
