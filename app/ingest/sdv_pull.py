@@ -209,6 +209,7 @@ def save(con, players, teams):
         if con.execute("delete from early_games where game_id=?", (game,)).rowcount:
             con.execute("delete from game_logs where game_id=? and source='official'", (game,))
             con.execute("delete from team_games where game_id=?", (game,))
+            con.execute("delete from held_players where game_id=?", (game,))
     for name, row in players:
         con.execute("insert or ignore into players(espn_id, name) values(?, ?)",
                     (row["espn_id"], name))

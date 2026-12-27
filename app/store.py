@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS prop_lines (
     under_price INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_prop_lines ON prop_lines(stat, fetched_at);
+-- Players in an early game whose line ESPN had not filled in (results.py): not sat out, not known yet.
+CREATE TABLE IF NOT EXISTS held_players (
+    game_id INTEGER NOT NULL,
+    espn_id INTEGER NOT NULL,
+    PRIMARY KEY (game_id, espn_id)
+);
 -- Spreads (the home team's) and totals from ESPN: a row each time a game's line changed.
 CREATE TABLE IF NOT EXISTS game_lines (
     night TEXT NOT NULL,

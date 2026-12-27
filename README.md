@@ -180,7 +180,7 @@ Run these on mothership.
 | What you see | What to do |
 |---|---|
 | The page won't open | `docker ps --filter name=nba-model-live` should say `healthy`. If not: `docker restart nba-model-live`, and give it a minute |
-| A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning |
+| A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning. If ESPN hasn't filled in someone's minutes, the rest of the game goes in and his picks wait, instead of counting as sat out |
 | Game lines say ESPN did not answer | It tries again within 10 minutes. If it lasts for days, ESPN may have changed its page: ask for a fix |
 | No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
 | "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |

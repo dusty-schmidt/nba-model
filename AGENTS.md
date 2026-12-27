@@ -46,6 +46,7 @@ cloud session) `data/` starts empty.
 - **On the night, finished games come from ESPN**: `python -m app.ingest.results`, every 10 minutes by
   the `nba-model-results` timer. Its rows are `source='official'` too, under NBA.com's ids; the
   `early_games` table lists them, and the daily pull replaces each once the files have it.
+  `held_players` lists anyone in them whose line ESPN had not filled in; he is tried again each run.
 - **`app.ingest.nba_official`** scrapes NBA.com directly. NBA.com began refusing it on 2026-12-23;
   nothing runs it now.
 - **`app.ingest.pull_player`** (`uv run python -m app.ingest.pull_player "<name or espn id>" [season...]`)

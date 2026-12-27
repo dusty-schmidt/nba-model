@@ -90,6 +90,74 @@ def test_a_new_player_does_not_hold_up_the_game(con, espn, capsys):
     assert "Brand New" in capsys.readouterr().out
 
 
+def odd(player, **cells):
+    """A box score entry with some of its cells changed, as ESPN sent Pacers at Jazz on December 26, 2026."""
+    return {**player, "stats": [cells.get({"3PT": "threes"}.get(k, k), v) for k, v in zip(KEYS, player["stats"])]}
+
+
+@pytest.fixture
+def bamba(con, espn):
+    """The night's real case: a third player whose minutes are a dash, the points still adding up."""
+    con.execute("insert into players(espn_id, name) values (3, 'Mo Bamba')")
+    con.execute("insert into game_logs(espn_id, game_id, source, season, minutes, pts) values (3, 100, 'official', 2026, 9, 2)")
+    con.commit()
+    espn.home = side("Denver Nuggets", ("Nikola Jokic", (34, 26)), ("Mo Bamba", (0, 0)), score=26)
+    espn.fixed = espn.home["players"][1]
+    espn.home["players"][1] = odd(espn.fixed, MIN="-")
+    return espn
+
+
+def held(con):
+    return con.execute("select game_id, espn_id from held_players").fetchall()
+
+
+@pytest.mark.parametrize("cells", [{"MIN": "-"}, {"MIN": "--"}, {"MIN": ""}, {"MIN": None},
+                                   {"MIN": "-", "PTS": "-", "FG": "-", "threes": "--", "REB": "-"}])
+def test_a_player_without_minutes_does_not_stop_the_game(con, bamba, capsys, cells):
+    bamba.home["players"][1] = odd(bamba.fixed, **cells)
+    assert results.run(con) == 1
+    assert line(con, 2, "minutes, pts") == (34, 26) and line(con, 1)
+    assert line(con, 3) is None and held(con) == [(GAME, 3)]  # not zero minutes: not known
+    assert "Mo Bamba" in capsys.readouterr().out
+
+
+def test_a_held_player_goes_in_once_his_minutes_are_there(con, bamba):
+    results.run(con)
+    assert results.run(con) == 0 and held(con) == [(GAME, 3)]  # still a dash
+    bamba.home["players"][1] = odd(bamba.fixed, MIN="7")
+    assert results.run(con) == 1
+    assert line(con, 3, "minutes, reb") == (7, 12) and held(con) == []
+    bamba.asked.clear()
+    assert results.run(con) == 0 and bamba.asked == []
+
+
+def test_a_held_player_who_never_played_is_let_go(con, bamba):
+    results.run(con)
+    bamba.home["players"][1] = {**bamba.fixed, "stats": []}
+    results.run(con)
+    assert line(con, 3) is None and held(con) == []
+
+
+def test_points_that_cannot_be_read_still_have_to_add_up(con, bamba):
+    bamba.home["players"][1] = odd(bamba.fixed, PTS="-", MIN="-")
+    bamba.home["score"] = 28
+    assert results.run(con) == 0 and line(con, 2) is None and held(con) == []
+
+
+def test_a_box_score_with_most_minutes_missing_waits(con, espn):
+    names = "Nikola Jokic", "Luka Doncic", "Third Man"
+    espn.home = side("Denver Nuggets", *((name, (0, 0)) for name in names), score=0)
+    espn.home["players"] = [odd(p, MIN="-") for p in espn.home["players"]]
+    assert results.run(con) == 0 and line(con, 1) is None and held(con) == []
+
+
+def test_the_next_days_files_settle_a_held_player(con, bamba, monkeypatch):
+    results.run(con)
+    files(monkeypatch)
+    sdv.daily(con, date(2026, 12, 23))
+    assert held(con) == []
+
+
 def files(monkeypatch, **changed):
     found = {"player_boxscores": [box(person=2, assists=10), box(person=77, first="Brand", family="New")],
              "team_boxscores": [box(), box(side="away")], "schedules": SCHEDULE, **changed}

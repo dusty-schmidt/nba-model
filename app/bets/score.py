@@ -90,7 +90,7 @@ def card():
     con = store.connect()
     abbrev, people, games = names.teams(con), names.players(con), _games(con)
     bets, blind, waiting, left_out, misses = [], {"over": [], "under": []}, 0, 0, []
-    excluded = collections.Counter()
+    excluded, held = collections.Counter(), set(con.execute("select game_id, espn_id from held_players"))
     for tip, home, away, stat, player, line, over, under, side, chance, gap, recorded, why in _lines(con):
         night = feed.game_date(tip)
         game = games.get((night, abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])))
@@ -98,10 +98,10 @@ def card():
             excluded[night, f"{away.split()[-1]} at {home.split()[-1]}", why] += 1
             continue
         value = gap is not None and gap >= VALUE
-        if game is None:
+        ids = people.get(names.plain(player), [])
+        if game is None or any((game, pid) in held for pid in ids):  # not over, or his line is not in yet
             waiting += value
             continue
-        ids = people.get(names.plain(player), [])
         played = con.execute(
             f"select {stat} from game_logs where source='official' and game_id=? "
             f"and espn_id in ({','.join('?' * len(ids))})", (game, *ids)).fetchone()

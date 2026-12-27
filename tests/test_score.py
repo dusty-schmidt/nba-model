@@ -61,6 +61,20 @@ def test_a_push_and_a_player_who_sat_out_do_not_count(league, client, web):  # n
     assert {p["result"] for p in found["nights"][0]["picks"]} == {"push", "sat out"}
 
 
+def test_a_player_whose_line_is_not_in_yet_waits_instead_of_sitting_out(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    finish(league, luka=7)
+    league.execute("insert into held_players values (9, 12)")
+    league.commit()
+    found = score(client)
+    assert (found["total"]["n"], found["returned"], found["waiting"], found["lines"]["n"]) == (1, 0, 1, 1)
+    assert [b["bets"] for b in found["bettors"][:2]] == [1, 1]
+    finish(league, jones=12)
+    league.execute("delete from held_players")
+    league.commit()
+    assert score(client)["total"]["n"] == 2
+
+
 def test_only_value_picks_are_bets_but_every_line_tests_the_odds(league, client, web):  # noqa: F811
     picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 8.5, -125, -170))
     finish(league, luka=7, jones=12)
