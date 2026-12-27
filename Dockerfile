@@ -2,7 +2,7 @@ FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /bin/uv
 WORKDIR /srv
 # uv's own Python: Debian's comes with a SQLite that can, rarely, damage a store in WAL mode (app/store.py).
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_PREFERENCE=only-managed UV_PYTHON_INSTALL_DIR=/opt/python
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_PREFERENCE=only-managed UV_PYTHON_INSTALL_DIR=/opt/python UV_PYTHON=3.12
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
