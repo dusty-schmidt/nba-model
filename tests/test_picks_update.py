@@ -137,3 +137,48 @@ def test_a_line_taken_down_or_without_the_picks_side(two, client, luka, monkeypa
 
 def test_a_bad_night_is_refused(client):
     assert client.get("/api/picks/moves?night=tonight").status_code == 422
+
+
+def reb(client):
+    return next(r for r in client.get("/api/picks").json()["rows"] if r["stat"] == "reb")
+
+
+def test_an_opened_line_shows_where_it_was_first_saved(two, client, luka, monkeypatch):  # noqa: F811
+    luka(10.5)  # he averages 8: the model says under
+    tap(client)
+    row = reb(client)
+    assert (row["side"], row["first"], "was" in row["sides"]["under"]) == ("under", None, False)  # one copy so far
+    first = row["seen"]
+    for minutes, line, over, under, way, other in (
+            (5, 9.5, 105, -130, "toward", "away"), (10, 11.5, -110, -110, "away", "toward"),
+            (15, 10.5, -120, 100, "away", "toward"), (20, 10.5, -110, -110, "same", "same")):
+        later(monkeypatch, minutes)
+        luka(line, over, under)
+        tap(client)
+        row = reb(client)
+        assert (row["first"], row["line"], row["switched"]) == (first, line, None)
+        assert row["sides"]["under"]["was"] == {"line": 10.5, "price": -110}
+        assert (row["sides"]["under"]["move"], row["sides"]["over"]["move"]) == (way, other)
+
+
+def test_each_side_keeps_its_own_first_price(two, client, luka, monkeypatch):  # noqa: F811
+    luka(10.5, 120, -146)
+    tap(client)
+    later(monkeypatch, 5)
+    luka(5.5, 100, -120)  # far enough down that the model now says over
+    tap(client)
+    row = reb(client)
+    assert (row["side"], row["switched"]) == ("over", {"side": "under", "line": 10.5})
+    assert (row["sides"]["over"]["was"]["price"], row["sides"]["over"]["move"]) == (120, "away")
+    assert (row["sides"]["under"]["was"]["price"], row["sides"]["under"]["move"]) == (-146, "toward")
+
+
+def test_a_first_copy_without_this_sides_price(two, client, luka, monkeypatch):  # noqa: F811
+    luka(10.5, None, -110)
+    tap(client)
+    for minutes, line, way in ((5, 10.5, None), (10, 11.5, "toward")):
+        later(monkeypatch, minutes)
+        luka(line)
+        tap(client)
+        over = reb(client)["sides"]["over"]
+        assert (over["was"], over["move"]) == ({"line": 10.5, "price": None}, way)
