@@ -399,7 +399,7 @@ def everything(keep):
                 name = v + (" (15+ list)" if list_ else "")
                 mean, bs[name, t] = formula(terms(F, v, t, A, usual, list_), A, Y[t], months, (main_, bench))
                 out[name, t] = np.maximum(mean, service.LEAST)
-        for v in ("C boosted", "D boosted", "E boosted", "B+C boosted", "B+D boosted"):
+        for v in dict.fromkeys(v for v, _ in more):
             if (v, t) in more:
                 out[v, t] = np.maximum(more[v, t] + shift[t], service.LEAST)
         for seed, x in enumerate(F["shuffled"]):
@@ -461,9 +461,8 @@ def score(con, keep):
     table, X, Y, curves, F, P, bs, main_, bench = everything(keep)
     day, months = table["day"], np.array([d[:7] for d in table["day"]])
     late = day >= SEASONS[0][1]
-    versions = ["A", "B", "C", "D", "E", "C (15+ list)", "D (15+ list)", "E (15+ list)",
-                "C boosted", "D boosted", "E boosted", "B+C boosted", "B+D boosted"]
-    shuffles = [f"shuffle {s}" for s in range(SHUFFLES)]
+    versions = [v for v in dict.fromkeys(v for v, _ in P) if not v.startswith("shuffle")]
+    shuffles = [f"shuffle {s}" for s in range(len(F["shuffled"]))]
     err, results = {}, []
     for t in TARGETS:
         for v in versions + shuffles:
@@ -504,6 +503,8 @@ def score(con, keep):
     for (v, t), used in bs.items():
         mine = [used[k] for k in sorted(used) if k[0] == 0]
         print(f"  {v:14} {t:5} {np.round(mine[0], 3)} -> {np.round(mine[-1], 3)}")
+    if not shuffles:
+        return
     print("\nshuffled likeness, 20 times: gain over C, D's own against the shuffles")
     for group, who in (("15+", main_), ("5 to 15", bench)):
         for name in ("all games", "1 teammate 28+ out"):
