@@ -40,6 +40,9 @@ who really sat, except in part 2, where everyone knows only the report. Both sea
 sat, by season and size of player. Primary: the chances mixed, for 15+ minute teammates: P(over) = sum over who sits of its probability x P(over | those sit),
 at most the three biggest in doubt, Questionable only, independent, at the rate seen on earlier dates. Secondary: Probable and Doubtful too. Shown over all games and
 where a 15+ teammate is Questionable. The teammate session tests the averaged-input version ("partly missing"); not repeated.
+*Changed before the full run (December 27, 6:25 PM):* the saved reports stop in October 2026, so this part's two seasons are 2024-25 (from December,
+when the walk-forward starts) and 2025-26, 2026-27 shown as partial. By then a trial run on part of 2025-26 (to February 8) had been seen, so that choice is
+not blind; the method, the threshold and the primary form are as first written. Nothing here is tuned on 2024-25.
 ESPN's Day-To-Day is not Questionable: only four days of its lists exist. "No line while teammates have lines" is live-only: its small record is given, no claim.
 
 **3. Minutes.** Expected minutes from boosters given what the live code has plus: last 1, 3, 5, 10 minutes, share of last 5 and 10 in the team's top five
@@ -62,3 +65,108 @@ Then on the boards of the 25th, 26th and 27th: value picks, share of unders, num
 
 **The warning.** Removing it is justified for a kind of pick if its main cause is one a passing fix handles; that far picks do as well as the model says would be the other way, and four
 nights cannot show it. Whatever is left is reported as unexplained.
+
+# Results (2026-12-27)
+
+**In short.** Nothing passes the rule, so nothing ships. Day-To-Day players are the one proven cause that the model gets wrong, and mixing the chances
+by how often such players sit clearly improves them, but average error is a hair worse, so by the rule it fails. Even counting every one of them
+out leaves about three quarters of December 27's far lines, and nearly all of the 25th's and 26th's. The rest is unexplained. The far picks are not better
+picks: 98-87 (53%) where the model said 65%, against 85-63 (57%, said 58%) for the other value picks.
+
+## 1. The far lines
+
+1,158 lines, 307 far. Projecting them again gave the chances saved at the time to 0.004 on average. Main cause (first that applies), then
+how common the cause is among far lines and the rest:
+
+| cause | main cause of | any: far / rest | far rate with / without | far picks |
+|---|---|---|---|---|
+| himself Day-To-Day | 7 (2%) | 2% / 3% | 21% / 27% | 0-2 |
+| teammate Day-To-Day | 83 (27%) | 27% / 20% | 33% / 25% | 8-7 |
+| teammate without a line, on no list | 129 (42%) | 49% / 58% | 23% / 30% | 59-55 |
+| teammate out | 79 (26%) | 62% / 61% | 27% / 26% | 62-54 |
+| new to the team | 2 | 14% / 10% | 35% / 26% | 18-11 |
+| minutes changed | 0 | 17% / 11% | 37% / 25% | 24-13 |
+| back from absence | 1 | 11% / 6% | 39% / 26% | 16-8 |
+| under 30 games | 0 | 13% / 5% | 49% / 25% | 13-11 |
+| only the chance differs | 1 | 2% / 99% | (by definition) | 0-3 |
+| none | 5 (2%) | | | 1-3 |
+
+- **The main-cause column misleads.** "Without a line" and "teammate out" hold for as many ordinary lines as far ones, so they explain nothing. What is more
+  common among far lines: little history, changed minutes, a return, a recent trade, a Day-To-Day teammate. Each raises the far rate by 8 to 24 points; none covers many lines.
+- Line shading is not it: when the projections agree the chances do too. The far lines are different projections.
+- The gaps belong to players, not stats (added after the results): a player's points gap goes with his rebounds, assists and threes gaps (correlation 0.44 to
+  0.54), and with his teammates' (0.13 to 0.29). That points to minutes or role the book knows about. Not shown directly.
+- Brier on finished lines, model / book: pts 0.2541 / 0.2503, reb 0.2412 / 0.2439, ast 0.2528 / 0.2401, fg3m 0.2338 / 0.2374. Three nights: no verdict.
+
+## 2. Day-To-Day: better chances, fails the rule
+
+Listed 60+ minutes before tip-off, 10+ minutes a game, seen in the team's last five; share who sat (2024-25 / 2025-26): Probable 7% / 4%,
+Questionable 49% / 41% (28+ minutes: 43% / 33%), Doubtful 98% / 100%, Out 100% / 100%, Available 4% / 6%. Counting Questionable as playing is wrong nearly half the time.
+
+Mixing the chances over who sits, against counting them as playing. * excludes zero; absolute error: minus is worse:
+
+| stat | Brier 2024-25 | Brier 2025-26 | with a teammate Questionable | absolute error | rule |
+|---|---|---|---|---|---|
+| pts | +0.00102* | +0.00028* | +0.00424* / +0.00192* | +0.0013 / -0.0028 | fail |
+| reb | +0.00052* | +0.00016* | +0.00217* / +0.00109* | -0.0000 / -0.0009 | fail |
+| ast | +0.00061* | +0.00018* | +0.00252* / +0.00129* | -0.0005 / -0.0006 | fail |
+
+Threes have no teammate adjustment, so nothing changes. 2026-27 has reports for 1,249 games only, too few to say (pts -0.00010, reb +0.00020, ast -0.00010, none clear).
+Added after the results: with a teammate Questionable the live method is 0.41 points too low in 2025-26 and the mix 0.05 too high; squared error is better in both seasons on all three
+stats (clear in 2024-25; in 2025-26 only for assists). Absolute error rewards aiming at the typical game, and these stats have a few big ones, so a projection moved up to the right average
+can lose on it. That is a reason to retest, not to overrule the rule.
+
+**Rule for a retest, set now, for games not used here (2026-27 reports, if they can be had, or nights from December 28):** Brier better with the interval above zero, and squared error no worse.
+
+What is not proven: ESPN's Day-To-Day, which the live app reads, is not the league's Questionable. On four days of its lists, 5 of 5 Day-To-Day players sat.
+A regular (20+ minutes) with no line, on no list, while three teammates had lines: 6 of 22 sat; with a line: 0 of 184. Three nights, so a hint only.
+
+## 3. Minutes: fail
+
+An explicit minutes step guesses minutes no better than the live inputs do (error 4.568 -> 4.563 and 4.501 -> 4.505), nor for changed minutes or a new team; back from absence it helped one
+season (+0.037) and hurt the next (-0.083). Scaling the projection by it (primary) passes for nothing. Minutes x rate: rebounds' Brier is better in both seasons (+0.00172* / +0.00103*), absolute
+error level at best in the second: fail. Given to the boosters it passes for assists (+0.00020* / +0.00029*) and threes (+0.00062* / +0.00062*): secondary, so only worth another test; the threes
+gain likely comes from the missing teammates in its inputs, known here with hindsight.
+
+## 4. Opponent for assists and threes: fail
+
+| stat | form | 2025-26 | 2026-27 |
+|---|---|---|---|
+| ast | allowed per minute to his archetype (primary) | +0.00034* | -0.00008 |
+| ast | team assists allowed | +0.00071* | +0.00001 |
+| fg3m | allowed per minute to his archetype (primary) | +0.00017* | +0.00002 |
+| fg3m | team threes allowed | +0.00028* | +0.00008 |
+| fg3m | tries allowed per minute to his archetype | +0.00029* | +0.00007 |
+| fg3m | team tries allowed | +0.00032* | +0.00020* |
+
+It helped last season and not this one, except the last line, which is secondary. A typical opponent moves assists by about 0.1 and threes by 0.06. Worth another test: team three-point tries allowed.
+
+## 5. Overconfidence: not against ordinary lines
+
+Against the stand-in line the model is honest at every distance: 10+ points above it on points said 61.7% / 60.2%, happened 61.7% / 59.9%; 10+ below 33.3% / 30.3%, happened 34.8% / 30.0%. Pulling the
+chances in (primary) helps no stat and clearly hurts assists. **So the overconfidence against DraftKings is not a fault of the spread or the size of the gap. It appears only against a line that
+holds something the model does not**, and past games without real lines cannot teach a correction for it.
+
+On the saved lines, weight w on the model and the rest on the book: Brier 0.2434 (w=0), 0.2424 (0.25), 0.2425 (0.5), 0.2436 (0.75), 0.2458 (1); value picks 0, 20, 188, 393, 551. Finished nights only, too few to set a weight.
+Blending cuts value picks by design; that is not evidence of a better model.
+
+## 6. Together, on real boards
+
+Nothing passed, so nothing to stack. What Day-To-Day alone would do, with the live code (value picks, share under, far):
+
+| night | live | mixed at 46% | all counted out |
+|---|---|---|---|
+| Dec 25 | 132, 79%, 72 | 131, 79%, 73 | 130, 78%, 73 |
+| Dec 26 | 157, 81%, 86 | 149, 79%, 84 | 149, 75%, 84 |
+| Dec 27 | 212, 87%, 120 | 204, 86%, 109 | 195, 83%, 91 |
+
+Average projection less line on the 27th: pts -0.49, mixed -0.31, counted out -0.09. The 27th was unusual; the far lines were not.
+
+## The warning
+
+No cause here is handled by a fix that passes, so this gives no group of picks for which "far from the book" has stopped mattering.
+
+## Limits
+
+Both seasons were looked at in earlier work; parts 3 and 4 know who really sat; four nights of real lines, whose picks move together within a game; about 40 comparisons in parts 2 to 5, so a lone
+star means little. Saved reports end on October 29, 2026. Rerun: `gaps.py` and `fixes.py` say how.

@@ -3,6 +3,9 @@
 Every saved line of a few nights is projected again by the live code, from a copy of the store cut at that
 night, with the last injury list saved before the line.
 
+Each line also gets the chance with Day-To-Day teammates mixed in: sitting at SITS, what Questionable players did
+(fixes.py), and certain to sit.
+
 Usage: DATA_DIR=<a copy> python -m research.gaps <folder to keep the steps in>
 """
 import collections
@@ -23,6 +26,7 @@ from app.projections import service as projections
 
 NIGHTS = ("2026-12-23", "2026-12-25", "2026-12-26", "2026-12-27")
 REGULAR, BIG = 15, 20
+SITS = 0.46  # Questionable players averaging 10+ minutes, December 2024 to April 2026
 IN_DOUBT = {"day-to-day", "questionable", "gtd", "probable"}
 CAUSES = ("1 listed Day-To-Day himself", "2 teammate Day-To-Day", "3 teammate without a line, on no list",
           "4 teammate out", "5 new to the team", "6 minutes changed", "7 back from absence",
@@ -148,6 +152,20 @@ def night_rows(con, night, folder):
                                          ((feed_time(seen) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ"),)):
             posted[event].update(people.get(names.plain(player), ()))
         rated = projections.project_many(copy, sorted(ids), on=night)
+        # The live code again for each way the Day-To-Day regulars of each team can turn out, all teams at once.
+        doubt = collections.defaultdict(list)
+        for team in {r["team"] for r in rated.values()}:
+            missing = cache["missing"]
+            mates = [(missing.usual(p)[0], p) for p, ago in missing._last.get(team, {}).items()
+                     if ago <= 5 and missing.usual(p) is not None and missing.usual(p)[0] >= REGULAR and missing.team(p) == team]
+            doubt[team] = [p for _, p in sorted(mates, reverse=True) if now and now["status"].get(p, "").lower() in IN_DOUBT][:3]
+        ways = {(): rated}
+        most = max((len(d) for d in doubt.values()), default=0)
+        for bits in range(1, 2 ** most):
+            sits = tuple(i for i in range(most) if bits >> i & 1)
+            gone = {d[i]: "Out" for d in doubt.values() for i in sits if i < len(d)}
+            injuries.current = lambda _: {**now, "status": {**now["status"], **gone}}
+            ways[sits] = projections.project_many(copy, sorted(ids), on=night)
         for event, stat, player, home, away, line, over, under in some:
             teams = {abbrev[home.split()[-1]], abbrev[away.split()[-1]]}
             r = next((rated[p] for p in people.get(names.plain(player), []) if p in rated and rated[p]["next"]
@@ -168,6 +186,16 @@ def night_rows(con, night, folder):
                    "actual": actual[0] if actual else None, "list": now and now["status"],
                    "book_mean": solve(stat, cache["spread"][stat], line, fair)}
             row["causes"] = causes(copy, r, row, cache["missing"], posted[event], team_days)
+            mates = [i for i, p in enumerate(doubt[r["team"]]) if p != r["pid"]]
+            for name, rate in (("mixed", SITS), ("gone", 1.0)):
+                row[name] = row[name + "_proj"] = 0.0
+                for bits in range(2 ** len(mates)):
+                    sits = tuple(m for k, m in enumerate(mates) if bits >> k & 1)
+                    weight = rate ** len(sits) * (1 - rate) ** (len(mates) - len(sits))
+                    other = ways[sits][r["pid"]]
+                    row[name] += weight * _chances(other, stat, line)["over"]
+                    row[name + "_proj"] += weight * other["stats"][stat]["proj"]
+            row["under_price"], row["over_price"] = under, over
             row["out"] = [o["name"] for o in r["out"]]
             saved = con.execute("select side, chance from prop_picks where event_id=? and stat=? and player=? and seen=?",
                                 (event, stat, player, seen)).fetchone()
@@ -227,6 +255,28 @@ def show(rows):
         print(f"  w={w}: Brier {np.mean((p - hit) ** 2):.4f}, value picks {value}")
 
 
+def boards(rows):
+    """Each night's board with the live chances, and with Day-To-Day teammates mixed in or counted out."""
+    print("\nboards: value picks, unders among them, far from the book, average (projection - line) by stat")
+    for night in NIGHTS[1:]:
+        for label, chance, proj in (("live", "over", "proj"), ("mixed", "mixed", "mixed_proj"), ("counted out", "gone", "gone_proj")):
+            some = [r for r in rows if r["night"] == night]
+            value = under = far = 0
+            for r in some:
+                gaps = {"over": r[chance] - break_even(r["over_price"]), "under": 1 - r[chance] - break_even(r["under_price"])}
+                side = max(gaps, key=gaps.get)
+                value += gaps[side] >= VALUE
+                under += gaps[side] >= VALUE and side == "under"
+                far += (r[chance] - r["fair"] if side == "over" else r["fair"] - r[chance]) > FAR_FROM_BOOK
+            print(f"  {night} {label:12} {value:4} value, {under:4} under ({under / value:.0%}), {far:4} far | " + " ".join(
+                f"{t} {np.mean([r[proj] - r['line'] for r in some if r['stat'] == t]):+.2f}" for t in projections.STATS))
+    done = [r for r in rows if r["actual"] is not None and r["actual"] != r["line"] and r["mixed"] != r["over"]]
+    hit = np.array([r["actual"] > r["line"] for r in done])
+    print(f"finished lines it changed: {len(done)}; Brier live {np.mean((np.array([r['over'] for r in done]) - hit) ** 2):.4f}, "
+          f"mixed {np.mean((np.array([r['mixed'] for r in done]) - hit) ** 2):.4f}, "
+          f"counted out {np.mean((np.array([r['gone'] for r in done]) - hit) ** 2):.4f}, book {np.mean((np.array([r['fair'] for r in done]) - hit) ** 2):.4f}")
+
+
 def main(folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -235,6 +285,7 @@ def main(folder):
     with open(folder / "gaps.pkl", "wb") as f:
         pickle.dump(rows, f)
     show(rows)
+    boards(rows)
 
 
 if __name__ == "__main__":
