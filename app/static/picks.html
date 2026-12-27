@@ -166,12 +166,23 @@ function row([r,s]){
     +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
     +'</summary>'+more(r,s,p,h,warn)+'</details>'}
 
+// How players like this one do against the opponent. Background: it must not read as a reason for the pick.
+function versus(r){
+  const v=r.versus;if(!v)return'';
+  const who=v.group?cap(v.group):'All players',f=x=>x.toFixed(1);
+  if(!v.enough)return '<p>'+esc(who)+' against '+v.opp+': not enough games yet this season ('+v.games+').</p>';
+  const list=v.who.map(esc),also=v.group&&list.length>1?', including '+list.slice(0,-1).join(', ')+' and '+list[list.length-1]:'';
+  return '<p>'+esc(who)+' against '+v.opp+': <b>'+f(v.per36)+' '+STAT[r.stat]+' per 36 minutes</b>, usually '+f(v.usual36)+'. Per game: '+f(v.each)+', usually '+f(v.usual_each)+'.'+(v.chance&&v.per36!==v.usual36?' That gap could just be chance.':'')+'</p>'
+    +'<p class="dim">'+(v.small?'Small sample: ':'')+v.games+' games this season by '+v.players+' players'+also+'.'+(v.group?'':' '+esc(r.name)+' is too new to have a player type.')
+    +' Background only: '+(v.counted?'the projection already counts the opponent.':'opponents did not help predict '+STAT[r.stat]+' in testing, so the projection leaves this out.')+'</p>'}
+
 function more(r,s,p,h,warn){
   const pct=x=>Math.round(100*x)+'%',o=r.opened;
   return '<div class="more" style="--c:var(--'+s+')">'
     +(p.gap===undefined?'<p>Not rated by the model: '+esc(r.why)+'.</p>':'<p>The model gives this '+pct(p.chance)+'. At '+odds(p.price)+' it needs '+pct(p.need)+' to break even.</p>')
     +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n))+'</p>').join('')
     +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +versus(r)
     +'<p class="dim">Line saved '+time(r.seen)+(o&&s===r.side?'. First seen at '+o.line+(o.price==null?'':' ('+odds(o.price)+')')+', '+time(o.at):'')+'.</p>'
     +(r.recent.length?'<div class="last" tabindex="0" aria-label="Last '+r.recent.length+' games, newest first">'+r.recent.map(g=>'<div class="'+((s==='over'?g.value>r.line:g.value<r.line)?'won':'')+'"><b>'+g.value+'</b>'+(g.ha==='H'?'vs ':'at ')+esc(g.opp)+'<br>'+new Date(g.date+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})+'</div>').join('')+'</div>':'')+'</div>'}
 

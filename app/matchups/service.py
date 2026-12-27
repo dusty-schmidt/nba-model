@@ -15,6 +15,9 @@ from app.hits.service import STATS, _season
 
 MIN_MINUTES = 10
 MIN_OTHER_GAMES = 5
+# versus(): fewer games or players than ENOUGH gives no number; fewer than PLENTY is called a small sample.
+ENOUGH = (8, 5)
+PLENTY = (20, 10)
 
 
 def today():
@@ -85,6 +88,51 @@ def _season_games(con, season, stat, skip):
              "usual": (total[pid][0] - value) / (total[pid][1] - 1)}
             for pid, name, arch, opp, date, value in rows
             if total[pid][1] > MIN_OTHER_GAMES]
+
+
+def faced(con, season, before):
+    """Every counted game of the season before a date, for versus()."""
+    return [dict(zip(("pid", "name", "arch", "opp", "mins", *STATS), row)) for row in con.execute(
+        f"select l.espn_id, p.name, a.arch, l.opponent, l.minutes, {', '.join('l.' + s for s in STATS)} "
+        "from game_logs l join players p using(espn_id) left join player_archetypes a using(espn_id) "
+        "where l.source='official' and l.season=? and l.minutes>=? and substr(l.game_date, 1, 10)<?",
+        (season, MIN_MINUTES, before))]
+
+
+def versus(games, stat, opp, arch, skip):
+    """What players of one archetype (everyone, for None) did against a team, per 36 minutes and per
+    game, beside what the same players do against everyone else. `games` is faced()'s; `skip` is the
+    player being looked at. "usual" gives each player their own rate for the minutes they played in those
+    games, so neither who faced the team nor how long they played moves it. "chance": the gap is
+    within two standard errors, so luck alone could explain it."""
+    other = collections.defaultdict(lambda: [0.0, 0.0, 0])  # against everyone else: total, minutes, games
+    against = []
+    for g in games:
+        if g["pid"] == skip or g[stat] is None or (arch is not None and g["arch"] != arch):
+            continue
+        if g["opp"] == opp:
+            against.append(g)
+        else:
+            t = other[g["pid"]]
+            t[0], t[1], t[2] = t[0] + g[stat], t[1] + g["mins"], t[2] + 1
+    against = [g for g in against if other[g["pid"]][2] >= MIN_OTHER_GAMES]
+    played = collections.Counter()
+    for g in against:
+        played[g["name"]] += other[g["pid"]][1] + g["mins"]
+    n, people = len(against), len({g["pid"] for g in against})
+    out = {"opp": opp, "games": n, "players": people, "who": [name for name, _ in played.most_common(3)],
+           "enough": n >= ENOUGH[0] and people >= ENOUGH[1], "small": n < PLENTY[0] or people < PLENTY[1]}
+    if not out["enough"]:
+        return out
+    rate = {g["pid"]: other[g["pid"]][0] / other[g["pid"]][1] for g in against}
+    each = {g["pid"]: other[g["pid"]][0] / other[g["pid"]][2] for g in against}
+    mins, gaps = sum(g["mins"] for g in against), [g[stat] - rate[g["pid"]] * g["mins"] for g in against]
+    mean = sum(gaps) / n
+    error = (sum((x - mean) ** 2 for x in gaps) / (n - 1) / n) ** 0.5
+    return {**out, "per36": round(36 * sum(g[stat] for g in against) / mins, 1),
+            "usual36": round(36 * sum(rate[g["pid"]] * g["mins"] for g in against) / mins, 1),
+            "each": round(sum(g[stat] for g in against) / n, 1),
+            "usual_each": round(sum(each[g["pid"]] for g in against) / n, 1), "chance": abs(mean) <= 2 * error}
 
 
 def card(pid, stat, opp=None):
