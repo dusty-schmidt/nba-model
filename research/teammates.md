@@ -257,3 +257,34 @@ On a copy of the store, about 5 minutes on two cores. A later copy has more 2026
     export DATA_DIR=/tmp/nba OMP_NUM_THREADS=2
     nice -n 19 taskset -c 0,1 uv run python -m research.teammates /tmp/nba/steps base tune leak figures boost score direct lean positions
     nice -n 19 taskset -c 0,1 uv run python -m research.teammates_example CLE 201935 1641854
+
+# Replay on the injury reports (plan written 2026-12-27, before any result)
+
+Everything above knew who really sat out. This part knows only what the NBA's official injury report said before the game.
+Scripts: `reports.py` (the archive, back to opening night 2024) and `replay.py`.
+
+- **Which report.** The last one whose *printed* time is at least 60 minutes before the scheduled tip-off (main), or 5 hours (second
+  check). Until the winter of 2025-26 they came hourly, at half past or later, so the main version is often 60 to 119 minutes old.
+  Tip-offs are read from that day's 12:30 to 12:45 PM report.
+- **Reading it.** The live code's own parser and name matching (`app/injuries/official.py`), and its mapping: Out and Doubtful are out;
+  Questionable, Probable and Available play. A team that had not filed, or with no report, is unknown: every method then gives A.
+- **Not on the report means playing**, even if he then sat. Listed out means out, even if he then played.
+- **B** is the live rule as written (`regulars_out`, `upcoming`): boosters fitted on who really sat in past games, asked about tonight with
+  the report. Also **B refit**, the same boosters fitted on the reported lists, because C to E learn their strength from those.
+- **C, D, E** as before, with "tonight" from the report. A teammate is in if not listed out and he played in one of the team's last
+  five games, or is named on the report as able to play, or was listed out for the team's game before. Someone who has not
+  played for five team games and is none of these is left as he has been: gone, his minutes fading from the averages.
+  Past games in a player's own window use who really played: that is known by then.
+- **Fitted on 2024-25 reports**: W and t are picked again on them, by the same squared miss in minutes; b comes from earlier
+  months' reported lists. The frozen W = 10, t = 2.0 are kept if the new pick is not better by more than 0.5%.
+- **Lists.** Full (10+ minutes) and the live code's (15+), each for C, D and E. "D (15+ list)" is the ship candidate named in advance.
+- **Subsets** as before, by the *reported* list; also by who really sat, on the same games as above.
+
+**Rule, unchanged:** a method beats B for a stat if its Brier is better in 2025-26 and in 2026-27, each 95% interval excluding zero, with
+absolute error no worse in either; judged on the 60 minute version, all scored games. **Which one to ship:** of the
+versions that pass, the one passing on the most stats; then the one without a clear loss (interval wholly below zero in both seasons,
+absolute error, any stat) on nights only under-15s are out; then the lowest Brier averaged over stats and seasons; within
+0.0002 of that, the simplest (C before D before E, formula before boosted, 15+ before full). If nothing passes on two stats or more, none.
+
+Also reported: games with a usable report, names matched, absences of 15+ and 10 to 15 minute players that were listed, listed
+players who played, and the share of the hindsight gain over **A** and over **B** that is left.
