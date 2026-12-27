@@ -34,7 +34,7 @@ select,input{width:100%;min-width:0;min-height:44px;background:var(--raise);bord
 input::placeholder{color:var(--dim)}
 
 h2{font-size:15px;font-weight:700;padding:20px 0 6px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--edge)}
-h2 span{font-weight:400;font-size:13px;color:var(--dim)}
+h2{flex-wrap:wrap;white-space:nowrap}h2 span{font-weight:400;font-size:13px;color:var(--dim)}
 details{border-bottom:1px solid var(--raise)}
 summary{list-style:none;cursor:pointer;padding:11px 0;display:grid;grid-template-columns:minmax(0,1fr) 92px;column-gap:12px;row-gap:1px;align-items:center}
 summary::-webkit-details-marker{display:none}
@@ -68,7 +68,7 @@ footer p+p{padding-top:6px}
   header{padding-top:26px}h1{font-size:32px}
   .filters{grid-template-columns:repeat(12,1fr)}
   #view,#side,#period{grid-column:span 4;order:-1}
-  #q,#sort{grid-column:span 3}#game,#stat,#min{grid-column:span 2}
+  #game,#sort{grid-column:span 3}#q,#stat,#min{grid-column:span 2}
   .head,summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.5fr) 78px 66px 100px 120px;column-gap:16px}
   .head{font-size:13px;color:var(--dim);padding-top:14px}
   .head :nth-child(n+4):nth-child(-n+6){text-align:right}
@@ -93,7 +93,7 @@ footer p+p{padding-top:6px}
       <button data-v="both">Both</button><button data-v="over">Over</button><button data-v="under">Under</button></div>
     <div class="seg" id="period" role="group" aria-label="Games the hit count covers">
       <button data-v="season">Season</button><button data-v="last10">Last 10</button><button data-v="last5">Last 5</button></div>
-    <input id="q" class="wide" type="search" placeholder="Search player or team" aria-label="Search player or team" autocomplete="off">
+    <input id="q" class="wide" type="search" placeholder="Player or team" aria-label="Search player or team" autocomplete="off">
     <select id="min" aria-label="Lowest hit rate"><option value="0">Any hit rate</option><option value="50">Hit 50% or more</option><option value="60">Hit 60% or more</option><option value="70">Hit 70% or more</option><option value="80">Hit 80% or more</option></select>
     <select id="sort" aria-label="Sort"><option value="time">Sort by game time</option><option value="stat">Sort by market</option><option value="gap">Sort by value</option><option value="hit">Sort by hit rate</option></select>
   </div>
@@ -200,7 +200,7 @@ function draw(){
     const r=item[0],group=F.sort==='time'?r.event:F.sort==='stat'?r.stat:'';
     if(group&&group!==last){
       const all=list.filter(([x])=>(F.sort==='time'?x.event:x.stat)===group),n=all.length,what=F.view==='picks'?'pick':'line';
-      html+='<h2>'+(F.sort==='time'?esc(match(r))+', '+time(r.tip):cap(STAT[r.stat]))+'<span>'+n+' '+what+(n===1?'':'s')+(F.sort==='time'?', lines from '+time(all.map(([x])=>x.seen).sort()[0]):'')+'</span></h2>';last=group}
+      html+='<h2>'+(F.sort==='time'?esc(match(r))+', '+time(r.tip):cap(STAT[r.stat]))+'<span>'+n+' '+what+(n===1?'':'s')+(F.sort==='time'?', saved '+time(all.map(([x])=>x.seen).sort()[0]):'')+'</span></h2>';last=group}
     html+=row(item)}
   $('#list').innerHTML=html||'<div class="empty">'+empty()+'</div>'}
 
