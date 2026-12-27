@@ -1,0 +1,409 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b1c2b">
+<title>NBA admin</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/shared.css">
+<style>
+/* Amber and blue stay over and under. Ahead or behind has its own pair, always beside a sign or a word. */
+:root{--up:#86dcae;--down:#f39a9a}
+.up{color:var(--up)}.down{color:var(--down)}.warn{color:var(--over)}
+[hidden]{display:none!important}
+a{color:inherit}
+header nav{display:flex;gap:16px}
+#menu{position:sticky;top:0;z-index:5;background:var(--bg);padding-block:10px 8px}
+#menu a{flex:1;text-align:center;text-decoration:none;border-radius:6px;padding:9px 0;color:var(--dim);font-size:14px;font-weight:600}
+#menu a[aria-current]{background:var(--tx);color:var(--bg)}
+section{padding-bottom:40px}
+h2{font-size:18px;font-weight:700;padding:22px 0 4px}
+h3{font-size:14px;font-weight:650;padding:16px 0 4px}
+p{max-width:76ch;padding-top:6px}
+.small{font-size:13px}
+.big{font-size:20px;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-top:8px}
+.row>select,.row>input{flex:1 1 130px;width:auto}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;background:var(--raise);font-weight:650;cursor:pointer}
+.btn.yes{background:var(--tx);color:var(--bg)}.btn:disabled{color:var(--dim);cursor:default}
+#update{padding:10px 0 4px}
+summary{cursor:pointer;color:var(--dim);text-decoration:underline;padding:10px 0;font-size:14px}
+.scroll{overflow-x:auto;max-width:100%}
+table{border-collapse:collapse;font-size:14px;width:100%}
+th,td{text-align:right;padding:7px 7px;border-bottom:1px solid var(--raise);white-space:nowrap}
+th{color:var(--dim);font-weight:600;font-size:13px}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td.part{color:var(--dim);font-size:13px;padding-top:14px}
+td small,.dim{color:var(--dim)}td small{display:block;font-size:12px}
+.cols{display:grid;gap:0 40px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
+.chips span{background:var(--raise);border-radius:6px;padding:4px 8px;font-size:13px}
+#t-box{overflow:auto;max-height:max(340px,calc(100dvh - 330px));margin-top:8px;border:1px solid var(--raise);border-radius:8px}
+#t-box table{border-collapse:separate;border-spacing:0}
+#t-box th{position:sticky;top:0;background:var(--raise);z-index:1;padding:0}
+#t-box th button{background:none;border:0;padding:11px 8px;width:100%;text-align:inherit;font-weight:600;cursor:pointer;white-space:nowrap}
+#t-box th[aria-sort]{color:var(--tx)}
+#t-box th:first-child,#t-box td:first-child{position:sticky;left:0;max-width:46vw;overflow:hidden;text-overflow:ellipsis;padding-left:10px}
+#t-box th:first-child{z-index:2;padding-left:2px}#t-box td:first-child{background:var(--bg)}
+#t-box td a{color:inherit;text-decoration:none;font-weight:600}
+#t-box tbody tr{cursor:pointer}#t-box tbody tr:hover td{background:var(--raise)}
+.bet{border-top:1px solid var(--raise);padding:10px 0;font-size:14px}
+.line{width:100%;height:60px;display:block;margin-top:6px}
+#map{width:100%;max-width:560px;display:block;background:var(--raise);border-radius:8px;margin-top:8px}
+#map circle{cursor:pointer}
+.type{border-left:4px solid var(--c);padding:2px 0 2px 12px;margin-top:18px}
+@media(min-width:860px){
+  header{padding-top:26px}h1{font-size:32px}
+  .cols{grid-template-columns:1fr 1fr}
+  #menu .seg{max-width:560px}
+  #l-night,#g-night,#t-night,#t-season,#t-stat,#h-stat,#m-opp{max-width:280px}
+  #t-search{max-width:420px}
+}
+</style>
+</head>
+<body>
+<header class="wrap"><h1>Admin</h1><nav><a href="/picks">Picks</a><a href="/">Old dashboard</a></nav></header>
+<nav id="menu" class="wrap" aria-label="Sections"><div class="seg"><a href="#results">Results</a><a href="#lines">Lines</a><a href="#games">Games</a><a href="#players">Players</a><a href="#model">Model</a></div></nav>
+<main class="wrap">
+<section id="results" hidden><div id="r-out"><p class="dim">Loading results</p></div></section>
+
+<section id="lines" hidden>
+  <p id="l-top" class="dim">Loading credits</p>
+  <h2>Update a night's lines</h2>
+  <p class="dim small">Gets points, rebounds, assists, threes and game lines. The picks themselves are on <a href="/picks">the picks page</a>.</p>
+  <div class="row"><select id="l-night" aria-label="Night to update"></select></div>
+  <div id="update"><div id="ask"></div><div id="got" role="status"></div></div>
+  <div id="l-latest"></div>
+  <div id="l-out"></div>
+</section>
+
+<section id="games" hidden>
+  <div class="row"><select id="g-night" aria-label="Night"></select></div>
+  <div id="g-out"><p class="dim">Loading game lines</p></div>
+</section>
+
+<section id="players" hidden>
+  <div id="t-main">
+    <div class="row"><input id="t-search" type="search" placeholder="Player or team" aria-label="Search player or team" autocomplete="off"></div>
+    <div class="row">
+      <select id="t-night" aria-label="Who to show"><option value="">All players</option></select>
+      <select id="t-season" aria-label="Season"></select>
+      <select id="t-stat" aria-label="Market" hidden><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="fg3m">Threes</option></select>
+    </div>
+    <div class="row"><div class="seg" id="t-views" role="group" aria-label="What to show" style="flex:1;max-width:420px"><button data-v="avg">Averages</button><button data-v="per36">Per minute</button><button data-v="lines">Lines</button></div></div>
+    <p id="t-info" class="dim small">Loading players</p>
+    <div id="t-box"><table><thead></thead><tbody></tbody></table></div>
+    <div id="t-more"></div>
+    <p id="t-note" class="dim small"></p>
+  </div>
+  <div id="p-main" hidden>
+    <p><a href="#players" class="dim">Back to the table</a></p>
+    <h2 id="p-name"></h2><p id="p-sub" class="dim small" style="padding-top:0"></p>
+    <div class="row"><div class="seg" id="p-tabs" role="group" aria-label="What to show" style="flex:1;max-width:480px"><button data-v="games">Games</button><button data-v="next">Next game</button><button data-v="hits">Hit rates</button><button data-v="matchup">Matchup</button></div></div>
+    <div class="row" id="p-pick" hidden>
+      <select id="h-stat" aria-label="Stat"><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="fg3m">Threes</option><option value="stl">Steals</option><option value="blk">Blocks</option><option value="tov">Turnovers</option></select>
+      <span id="h-lines" class="row" style="padding:0"><button id="h-down" class="btn" aria-label="Lower the line by 1">&minus;</button><input id="h-line" type="number" step="0.5" min="0" inputmode="decimal" aria-label="Line" style="flex:0 0 84px;text-align:center"><button id="h-up" class="btn" aria-label="Raise the line by 1">+</button></span>
+      <select id="m-opp" aria-label="Opponent"></select>
+    </div>
+    <div id="p-out"></div>
+  </div>
+</section>
+
+<section id="model" hidden>
+  <div id="m-out"><p class="dim">Loading the model</p></div>
+  <h2>Player types</h2>
+  <p>Players are sorted into types by how they play. The picks page uses the types to say what an opponent allows, and the points and rebounds projections use them a little.</p>
+  <div id="a-types" class="cols"></div>
+  <details id="a-mapbox"><summary>Map of the players</summary><svg id="map" viewBox="-3.2 -3.2 6.4 6.4" role="img" aria-label="Players placed by style of play"></svg><p id="map-tip" class="small dim" role="status"></p></details>
+  <details id="a-tools"><summary>Change the number of types</summary>
+    <p class="dim small">Trying a number changes nothing. Using one replaces every player's type, so live points and rebounds projections and picks can change.</p>
+    <div id="q-chart"></div><p id="q-note" class="small dim"></p>
+    <div class="row"><button id="k-down" class="btn" aria-label="One type fewer">&minus;</button><b id="k-now" class="big" style="min-width:36px;text-align:center"></b><button id="k-up" class="btn" aria-label="One type more">+</button><button id="k-try" class="btn">Try this number</button></div>
+    <div id="k-out"></div>
+    <div class="row"><button id="k-auto" class="btn">Let it choose the number</button><button id="k-scan" class="btn">Compare the numbers</button><label class="small" style="display:flex;align-items:center;gap:8px;min-height:44px"><input id="k-deep" type="checkbox" style="width:20px;min-height:20px">also test stability (slow)</label></div>
+    <div id="k-sure"></div><div id="k-got" role="status"></div><div id="scan-out"></div>
+    <p class="dim small">Sorting with the older k-means method is only on the <a href="/">old dashboard</a>: Archetypes, manual override, re-cluster.</p>
+  </details>
+</section>
+</main>
+<script src="/shared.js"></script>
+<script>
+const get=async(p,o)=>{const r=await fetch(p,o),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'the server answered '+r.status);return j};
+const one=v=>v.toFixed(1),pct=v=>Math.round(100*v)+'%',flat=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const signed=(v,d=1)=>(v>0?'+':v<0?'\u2212':'')+Math.abs(v).toFixed(d),tone=v=>v>0?'up':v<0?'down':'dim';
+const at=t=>new Date(t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}),when=t=>new Date(t).toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})+', '+at(t);
+const seasonName=y=>(y-1)+'-'+String(y).slice(2),where=(ha,opp)=>(ha==='H'?'vs ':'at ')+opp;
+const table=(head,rows)=>'<div class="scroll"><table>'+(head?'<tr>'+head.map(h=>'<th>'+h+'</th>').join('')+'</tr>':'')+rows+'</table></div>';
+const part=(t,n)=>'<tr><td colspan="'+n+'" class="part">'+t+'</td></tr>',cells=a=>'<tr>'+a.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+const more=(t,h,open)=>'<details'+(open?' open':'')+'><summary>'+t+'</summary>'+h+'</details>',note=t=>'<p class="dim small">'+t+'</p>';
+const LONG={...STAT,over:'overs',under:'unders'};
+const fill=(el,options,value)=>{el.innerHTML=options.map(([v,t])=>'<option value="'+esc(v)+'">'+esc(t)+'</option>').join('');el.value=value};
+
+// Sections, by the part of the address after #, so back, reload and links work.
+const LOAD={results:loadResults,lines:loadLines,games:loadGames,players:loadPlayers,model:loadModel};
+function route(){
+  const [name,id,tab]=location.hash.slice(1).split('/'),v=LOAD[name]?name:'results';
+  for(const s of Object.keys(LOAD)){$('#'+s).hidden=s!==v;const a=$('#menu a[href="#'+s+'"]');if(s===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')}
+  LOAD[v](id,tab)}
+const failed=(el,e)=>{$(el).innerHTML='<p class="warn">Could not be loaded: '+esc(e.message)+'. Tap the section again to retry.</p>'};
+$('#menu').onclick=e=>{const a=e.target.closest('a');if(a&&a.getAttribute('href')===location.hash)route()};
+
+/* Results */
+async function loadResults(){try{const [d,l]=await Promise.all([get('/api/bets/score'),get('/api/admin/lines')]);$('#r-out').innerHTML='<div class="cols"><div>'+scorecard(d)+'</div><div>'+blind(d)+movement(l.moved)+'</div></div>'}catch(e){failed('#r-out',e)}}
+const dollars=(u,c)=>'<span class="'+(c===false?'':tone(u))+'">'+(u<0?'\u2212':u>0?'+':'')+'$'+Math.abs(10*u).toFixed(0)+'</span>';
+function scorecard(d){
+  const t=d.total,gone=d.excluded.reduce((s,x)=>s+x.n,0),wait=d.waiting?many(d.waiting,'pick')+(d.waiting===1?' is':' are')+' waiting for the game to finish.':'';
+  const out=gone?more(many(gone,'pick')+' left out',d.excluded.map(x=>'<p class="small">'+day(x.night)+', '+esc(x.game)+': '+x.n+', '+esc(x.why)+'.</p>').join('')+note('Betting blind leaves out the same lines.')):'';
+  if(!t.n)return '<h2>Scorecard</h2><p>No value picks scored yet. '+wait+'</p>'+out;
+  // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
+  const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
+  const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),'<span class="'+tone(g.units)+'">'+signed(g.units)+'</span>']);
+  const group=(title,gs,name)=>part(title,5)+gs.map(g=>row(name(g.label),g)).join('');
+  return '<h2>Scorecard</h2><p class="dim small">The model\'s value picks, at the first line saved.</p>'
+    +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'. $10 on each would be '+(t.units<0?'down':'up')+' <b class="'+tone(t.units)+'">$'+Math.abs(10*t.units).toFixed(0)+'</b>.</p><p class="dim">'+say+' '+wait+'</p>'
+    +more('By market, side and value',table(['','Won','Needed','Model','Units'],row('All',t)+group('By market',d.groups.stat,l=>cap(LONG[l]))+group('By side',d.groups.side,l=>cap(LONG[l]))+group('By value',d.groups.size,l=>l))
+      +(d.lines.n?note('Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.'):'')
+      +note('Needed is how many wins the prices take to break even, Model is how many it expected. A unit is one bet of the same size.'+(d.returned?' '+many(d.returned,'pick')+(d.returned===1?' was':' were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.'))
+    +'<h3>Night by night</h3>'+d.nights.map(n=>more(day(n.night)+': won '+n.won+' of '+n.n,table(['Pick','Result','Got','Value'],n.picks.map(p=>cells(['<b>'+esc(p.name)+'</b><small><span class="'+p.side+'">'+p.side+' '+p.line+'</span> '+LONG[p.stat]+' '+odds(p.price)+(p.recorded?', picked '+easternDay(p.recorded)+' ET':'')+'</small>','<span class="'+(p.result==='won'?'up':p.result==='lost'?'down':'dim')+'">'+p.result+'</span>',p.actual==null?'\u2013':p.actual,signed(100*p.gap)])).join('')))).join('')+out}
+// Made-up bettors: every over, every under, and the model's value picks that the line then moved toward.
+function blind(d){
+  const by=Object.fromEntries(d.bettors.map(b=>[b.label,b])),over=by['every over'],under=by['every under'],mk=d.market;
+  const top='<h2>Betting blind</h2><p class="dim small">$10 on every over, on every under, or on the model\'s picks the market agreed with.</p>';
+  if(!over.bets)return top+'<p>Starts when the first games finish.</p>';
+  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),dollars(g.units)]);
+  const tab=rows=>table(['','W-L-ret','Won','Needed','$'],rows),gap=10*(under.units-over.units),three=['every over','every under',"model's picks"];
+  return top+'<p>'+(Math.abs(gap)<.5?'The two are level.':'Every '+(gap>0?'under':'over')+' is ahead by <b>$'+Math.abs(gap).toFixed(0)+'</b>.')+'</p>'
+    +tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
+    +more('By market',tab(over.stat.map(s=>part(cap(LONG[s.label]),5)+three.map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join('')))
+    +more('Model + market',(mk.bets?tab(row('all',mk)+part('By market',5)+mk.stat.map(g=>row(LONG[g.label],g)).join('')+part('By side',5)+mk.side.map(g=>row(LONG[g.label],g)).join('')):'')
+      +note('Bets only the model\'s value picks whose line then clearly moved toward the pick before the game: the number changed, or DraftKings\' own chance rose 3 points or more. It bets at the line and price after that move, not the first ones. '+mk.no_later+' of '+mk.picks+' value picks had no later line saved, so they could never qualify. Most are points and threes, which need another update before the games.'))
+    +note('Every over and every under take the same '+over.bets+' lines, at the line and price the model was judged on. "Ret" is returned: the player sat out or landed on the line. Needed is how often those prices must win to break even.'+(d.left_out?' '+many(d.left_out,'line')+(d.left_out===1?' was':' were')+' left out: only one side had a price, or the player is not in the store.':''))}
+function movement(m){
+  const rows=ORDER.filter(s=>m[s]).map(s=>cells([cap(STAT[s]),m[s].toward,m[s].away,m[s].same])).join('');
+  return '<h2>Line movement</h2><p class="dim small">After each value pick on a first line, which way the line had moved by its last save before tip-off.</p>'+(rows?table(['','Toward','Away','Unchanged'],rows)+note('Clearly more toward than away would be a sign of a real edge. It takes a few hundred picks to tell.'):'<p>No pick has a second saved line yet.</p>')}
+
+/* Lines and credits */
+const eastern=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}),easternDay=t=>new Date(t).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'})+' '+eastern(t);
+const KIND={yours:'Your update',first:'First lines',closing:'Closing lines'};
+let L=null,lseq=0;
+UP.get=()=>L&&(L.nights.find(n=>n.night===$('#l-night').value)||L.nights[0]);
+UP.done=()=>loadLines();
+async function loadLines(){
+  const seq=++lseq;
+  try{const d=await get('/api/admin/lines');if(seq!==lseq)return;L=d;skew=Date.parse(d.now)-Date.now();
+    const was=$('#l-night').value,has=d.nights.filter(n=>n.night);
+    fill($('#l-night'),has.map(n=>[n.night,day(n.night)+', '+many(n.tips.length,'game')]),has.some(n=>n.night===was)?was:has[0]?has[0].night:'');
+    $('#l-night').hidden=!has.length;drawLines();ask();latest()}
+  catch(e){if(seq===lseq){$('#l-top').innerHTML='<span class="warn">Could not be loaded: '+esc(e.message)+'.</span>'}}}
+$('#l-night').onchange=()=>{if(U.step!=='busy')$('#got').innerHTML='';ask();latest()};
+// The night's latest update again, for when it was made elsewhere or the page has been reloaded.
+async function latest(){const n=$('#l-night').value;$('#l-latest').innerHTML='';if(!n)return;
+  try{const v=await get('/api/picks/moves?night='+n);if(n===$('#l-night').value&&v.at&&!$('#got').innerHTML)$('#l-latest').innerHTML=more('What your '+at(v.at)+' update changed',moved(v)||'<p>No model picks to compare.</p>')}catch(e){}}
+function drawLines(){
+  const a=L.automatic,l=L.last,left=L.nights[0].credits_left,list=s=>s.map(x=>STAT[x]).join(' and '),last=s=>s?'Last saved '+when(s.at)+'.':'None saved yet.';
+  $('#l-top').innerHTML='<b class="big" style="color:var(--tx)">'+(left===null?'Credits left: not known yet this month':many(left,'credit')+' left')+'</b><br>They start again on the 1st. Your last update: '+(l.yours?when(l.yours.at):'none yet')+'. The odds feed was last asked '+(L.asked?when(L.asked):'never')+'.';
+  const how={off:'Off. Rebounds and assists are saved within 20 minutes of the start instead.',all:'Every market of every game, 5 to 7 minutes before it starts.',value:'Only markets with a value pick, 5 to 7 minutes before the game starts.',mixed:'Rebounds and assists of every game, and points and threes with a value pick, 5 to 7 minutes before it starts.',budget:'The biggest value picks, up to '+a.daily+' credits a night, 5 to 7 minutes before each game starts.'};
+  const n=x=>x||'\u2013';
+  $('#l-out').innerHTML='<h2>Saved by themselves</h2>'
+    +'<p><b>First lines.</b> '+cap(list(a.first))+', when DraftKings posts them, up to two days ahead. Stops at '+a.first_floor+' credits. '+last(l.first)+'</p>'
+    +'<p><b>Closing lines.</b> '+how[a.closing]+' Stops at '+a.closing_floor+' credits. '+last(l.closing)+'</p>'
+    +note('These times are when something was saved, not when the timers last ran: the app does not record that. An update of yours can go below both limits, and then the automatic saves stop.')
+    +'<h2>Where the credits went</h2>'+(L.days.length?table(['Day','You','First','Closing','Left'],L.days.map(d=>cells([day(d.day),n(d.yours),n(d.first),n(d.closing),d.left===null?'\u2013':d.left])).join('')):'<p>Nothing spent yet.</p>')
+    +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')}
+
+/* Games */
+let gseq=0;
+async function loadGames(){try{const d=await get('/api/admin/lines'),has=d.nights.filter(n=>n.night),was=$('#g-night').value;
+    fill($('#g-night'),has.map(n=>[n.night,day(n.night)]),has.some(n=>n.night===was)?was:has[0]?has[0].night:'');$('#g-night').hidden=!has.length;await drawNight()}catch(e){failed('#g-out',e)}}
+$('#g-night').onchange=()=>drawNight();
+async function drawNight(){const seq=++gseq,n=$('#g-night').value;
+  try{const d=await get('/api/games'+(n?'?night='+n:''));if(seq===gseq)$('#g-out').innerHTML=games(d)}catch(e){if(seq===gseq)failed('#g-out',e)}}
+function games(d){
+  if(!d.night)return '<h2>Game lines</h2><p>No games left to start on the nights being watched.</p>';
+  const late=d.failed?'<span class="warn">ESPN did not answer'+(d.as_of?', so these are the last lines saved, '+easternDay(d.as_of)+' ET.':'. It is asked again when you reopen this section.')+'</span>':'';
+  if(!d.games.length)return '<h2>Game lines</h2><p>'+(late||'No spreads or totals for '+day(d.night)+' yet.')+'</p>';
+  const spread=v=>v==null?'\u2013':v===0?'PK':(v>0?'+':'\u2212')+Math.abs(v),gap=v=>v==null?'\u2013':'<span class="'+(v>=.05?'up':v<=-.05?'down':'')+'">'+(v>=.05?'+':'')+v.toFixed(1)+'</span>';
+  const team=(n,t)=>cells(['<b>'+n+'</b>',spread(t.spread),'<b>'+(t.implied==null?'\u2013':one(t.implied))+'</b>',gap(t.vs_season),gap(t.vs_last10)]);
+  const game=g=>part('<b style="color:var(--tx);font-size:15px">'+g.away+' at '+g.home+'</b> '+(g.started?'started':eastern(g.tip)+' ET')+'<br>'+(g.total==null?'no line right now':'total <b style="color:var(--tx)">'+g.total+'</b>')+(g.opened.total==null?'':', opened '+g.opened.total+', '+g.home+' '+spread(g.opened.spread)),5)+team(g.away,g.teams[g.away])+team(g.home,g.teams[g.home]);
+  const went=d.games.filter(g=>g.history.length>1),book=d.games.map(g=>g.book).find(Boolean);
+  return '<h2>Game lines</h2><p class="dim small">'+many(d.games.length,'game')+'. '+(late||(book?book+' through ESPN':'ESPN')+', checked '+easternDay(d.as_of)+' ET. They cost no credits.')+'</p>'+table(['','Spread','Implied','vs season','vs last 10'],d.games.map(game).join(''))
+    +(went.length?more('How they moved since first saved',went.map(g=>'<h3>'+g.away+' at '+g.home+'</h3>'+g.history.map(c=>'<p class="small dim" style="padding-top:2px">'+easternDay(c.seen)+': '+(c.total==null?'no line':'total '+c.total+', '+g.home+' '+spread(c.spread))+'</p>').join('')).join('')):'')
+    +note('Implied is what the spread and total say a team will score. The last two columns set it against the team\'s average this season and in its last 10, without overtime games. For information only: the model has no tested edge on spreads or totals.')}
+
+/* Players: the table. A view is a list of columns: [heading, value to sort by, how to show it (optional)]. */
+const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Value',-1]},season:null,night:null};
+const BOX=[['Pts','pts'],['Reb','reb'],['Ast','ast'],['3pm','fg3m'],['Stl','stl'],['Blk','blk'],['TO','tov']],box=k=>BOX.map(([h,s])=>[h,r=>r[k]&&r[k][s],one]);
+const COLS={
+  avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
+  per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
+  lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
+    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')+(r.bet.notes.length?' <span class="warn">\u26a0</span>':'')],
+    ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
+    ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
+const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
+let tseq=0,nseq=0,deb;
+async function loadSeason(){const seq=++tseq,y=$('#t-season').value,d=await get('/api/table'+(y?'?season='+y:''));if(seq!==tseq)return;
+  T.season=d;fill($('#t-season'),[...d.seasons].reverse().map(x=>[x,seasonName(x)]),d.season);drawTable()}
+async function loadNight(){const seq=++nseq,n=$('#t-night').value;
+  try{const d=await get('/api/table/night'+(n?'?night='+n:''));if(seq!==nseq)return;T.night=d;T.error='';fill($('#t-night'),[['','All players'],...d.nights.map(x=>[x,'Playing '+day(x)])],d.nights.includes(n)?n:'')}
+  catch(e){if(seq!==nseq)return;T.night=null;T.error=e.message}
+  drawTable();if(P.id)drawPlayer()}
+function tableRows(){
+  const night=T.night,chosen=$('#t-night').value,playing=new Map(night?night.players.map(p=>[p.pid,p]):[]);
+  if(T.view==='lines'){const best=new Map(),l=night&&night.lines[$('#t-stat').value];for(const b of l?l.bets:[])if(!best.has(b.pid))best.set(b.pid,b);return [...playing.values()].map(p=>({...p,bet:best.get(p.pid)}))}
+  return T.season?T.season.rows.filter(r=>!chosen||playing.has(r.pid)).map(r=>chosen?{...r,opp:playing.get(r.pid).opp,ha:playing.get(r.pid).ha}:r):[]}
+function tableInfo(shown,few){
+  const n=T.night;if(T.view!=='lines')return shown+' players'+(few?'. '+few+' who rarely play are hidden':'')+'.';
+  if(!n)return T.error||'Working out the projections';if(!n.night)return 'No upcoming games on the schedule.';
+  const l=n.lines[$('#t-stat').value],what=STAT[$('#t-stat').value];
+  return day(n.night)+': '+(l.as_of?l.bets.length+' '+what+' lines, from '+when(l.as_of)+(l.unrated.length?'. Not rated: '+l.unrated.map(u=>u.name+' '+u.line+' ('+u.why+')').join(', '):''):'no '+what+' lines yet; get them under Lines')+(l.bets.length?l.injuries_as_of?'. Injuries from '+l.injuries_from+', '+at(l.injuries_as_of):'. No current injury list, so absences are not counted':'')+'.'}
+function drawTable(){
+  const lines=T.view==='lines',proj=r=>(r.proj||{})[$('#t-stat').value]||0,cols=[['Player',r=>flat(r.name)],...COLS[T.view]],[by,dir]=T.sort[T.view],q=flat($('#t-search').value.trim());
+  $('#t-stat').hidden=!lines;$('#t-season').hidden=lines;
+  for(const b of $('#t-views').children)b.setAttribute('aria-pressed',b.dataset.v===T.view);
+  let rows=tableRows(),few=0;
+  if(q)rows=rows.filter(r=>flat(r.name).includes(q)||flat(r.team||'')===q);
+  else if(!lines){const all=rows.length;rows=rows.filter(r=>r.g>=5&&r.min>=10);few=all-rows.length}
+  // Players without a figure in the sorted column go last, whichever way it is sorted.
+  const val=cols.find(c=>c[0]===by)[1],none=v=>v==null;
+  rows=rows.map(r=>[val(r),r]).sort(([a,x],[b,y])=>none(a)-none(b)||(none(a)?0:(a<b?-1:a>b?1:0)*dir)||(lines?proj(y)-proj(x):0)||(flat(x.name)<flat(y.name)?-1:1)).map(x=>x[1]);
+  $('#t-box thead').innerHTML='<tr>'+cols.map(([h])=>'<th'+(h===by?' aria-sort="'+(dir<0?'descending':'ascending')+'"':'')+'><button data-h="'+h+'">'+h+(h===by?(dir<0?' \u25bc':' \u25b2'):'')+'</button></th>').join('')+'</tr>';
+  $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.gap>=.03)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
+    +cols.slice(1).map(([,g,show])=>{const v=g(r);return '<td>'+(v==null?'<span class="dim">\u2013</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="dim">'+(T.season&&(T.night||!lines)?'No matches':'Loading')+'</td></tr>';
+  $('#t-info').textContent=tableInfo(rows.length,few);
+  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'\u26a0 has a warning: open the player to read it.':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
+  others(q,new Set(rows.map(r=>r.pid)))}
+// A search also finds players who are in the store but not in this table, such as those out all season.
+let oseq=0;
+async function others(q,shown){const seq=++oseq;if(q.length<2){$('#t-more').innerHTML='';return}
+  try{const found=(await get('/api/players?q='+encodeURIComponent($('#t-search').value.trim()))).filter(p=>!shown.has(p.espn_id));if(seq===oseq)$('#t-more').innerHTML=found.length?'<p class="small">Not in this table: '+found.map(p=>'<a href="#players/'+p.espn_id+'">'+esc(p.name)+'</a> ('+many(p.g,'game')+')').join(', ')+'</p>':''}catch(e){}}
+$('#t-box thead').onclick=e=>{const b=e.target.closest('button');if(!b)return;const h=b.dataset.h,[by,dir]=T.sort[T.view];T.sort[T.view]=[h,h===by?-dir:h==='Player'?1:-1];drawTable();$('#t-box').scrollTop=0;$('#t-box thead button[data-h="'+h+'"]').focus()};
+$('#t-box tbody').onclick=e=>{const r=e.target.closest('tr[data-id]');if(r&&!e.target.closest('a'))location.hash='players/'+r.dataset.id};
+$('#t-views').onclick=e=>{const b=e.target.closest('button');if(b){T.view=b.dataset.v;drawTable();$('#t-box').scrollTo(0,0)}};
+$('#t-search').oninput=()=>{clearTimeout(deb);deb=setTimeout(drawTable,200)};
+$('#t-season').onchange=()=>loadSeason().catch(e=>{$('#t-info').textContent=e.message});
+$('#t-stat').onchange=()=>drawTable();
+$('#t-night').onchange=()=>{T.night=null;drawTable();loadNight()};
+
+/* Players: one player */
+const P={id:null,tab:'games',data:null,next:null,types:null,scroll:[0,0,0]};
+function loadPlayers(id,tab){
+  const box=$('#t-box');
+  if(!T.season)loadSeason().catch(e=>{$('#t-info').textContent=e.message});
+  if(!T.night||!id)loadNight();
+  if(!id){const back=!$('#p-main').hidden;P.id=null;$('#p-main').hidden=true;$('#t-main').hidden=false;if(back){box.scrollTo(P.scroll[0],P.scroll[1]);scrollTo(0,P.scroll[2])}return}
+  if(!$('#t-main').hidden)P.scroll=[box.scrollLeft,box.scrollTop,scrollY];
+  $('#t-main').hidden=true;$('#p-main').hidden=false;P.tab=['next','hits','matchup'].includes(tab)?tab:'games';
+  if(P.id!==id){Object.assign(P,{id,data:null,next:null});$('#h-line').value='';fill($('#m-opp'),[],'');$('#p-name').textContent='';$('#p-sub').textContent='';scrollTo(0,0);openPlayer(id)}
+  else drawPlayer()}
+async function openPlayer(id){$('#p-out').innerHTML='<p class="dim">Loading</p>';for(const b of $('#p-tabs').children)b.setAttribute('aria-pressed',b.dataset.v===P.tab);
+  try{const [d,t]=await Promise.all([get('/api/player/'+id),P.types||get('/api/archetypes').then(a=>Object.fromEntries(a.clusters.map(c=>[c.arch,c.name]))).catch(()=>({}))]);if(P.id!==id)return;P.data=d;P.types=t;
+    $('#p-name').textContent=d.name;$('#p-sub').textContent=d.arch==null?'Too new or too few minutes to have a player type.':'Type: '+(P.types[d.arch]||d.arch)+'.';drawPlayer()}
+  catch(e){if(P.id===id)$('#p-out').innerHTML='<p class="warn">Could not be loaded: '+esc(e.message)+'.</p>'}}
+$('#p-tabs').onclick=e=>{const b=e.target.closest('button');if(b)location.replace('#players/'+P.id+'/'+b.dataset.v)};
+function drawPlayer(){
+  for(const b of $('#p-tabs').children)b.setAttribute('aria-pressed',b.dataset.v===P.tab);
+  $('#p-pick').hidden=!['hits','matchup'].includes(P.tab);$('#h-lines').hidden=P.tab!=='hits';$('#m-opp').hidden=P.tab!=='matchup';
+  if(!P.data)return;
+  if(P.tab==='games')$('#p-out').innerHTML=playerGames(P.data);else ({next:drawNext,hits:loadHits,matchup:loadMatchup})[P.tab]()}
+function playerGames(d){
+  const v=d.spark,hi=Math.max(...v),lo=Math.min(...v),W=Math.max(v.length*12,120);
+  return (d.seasons.length?'<h3>Averages by season</h3>'+table(['Season','G','Min','Pts','Reb','Ast','3pm'],d.seasons.map(s=>cells([seasonName(s.season),s.g,s.min,s.pts,s.reb,s.ast,s.fg3m])).join('')):'<p>No games in the store.</p>')
+    +(v.length?'<h3>Points, last '+many(v.length,'game')+'</h3><svg class="line" viewBox="0 0 '+W+' 60" preserveAspectRatio="none" aria-hidden="true"><polyline points="'+v.map((x,i)=>(i*W/((v.length-1)||1)).toFixed(1)+','+(52-(x-lo)/((hi-lo)||1)*44).toFixed(1)).join(' ')+'" fill="none" stroke="var(--tx)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'+note('Lowest '+lo+', highest '+hi+'.'):'')
+    +(d.recent.length?'<h3>Last '+many(d.recent.length,'game')+'</h3>'+table(['Date','Opp','Min','Pts','Reb','Ast','3pm'],d.recent.map(g=>cells([g.date,where(g.ha,g.opp),g.min,g.pts,g.reb,g.ast,g.fg3m])).join('')):'')
+    +(d.per36?'<h3>Per 36 minutes, '+seasonName(d.latest_season)+'</h3><div class="chips">'+Object.entries(d.per36).map(([k,x])=>'<span>'+k+' '+(x==null?'\u2013':x)+'</span>').join('')+'</div>':'')}
+function betCard(b,s){const n=Math.min(10,b.games);
+  return '<div class="bet"><b><span class="'+b.side+'">'+cap(b.side)+' '+b.line+'</span> '+STAT[s]+' '+odds(b.price)+'</b>, value <b>'+signed(100*b.gap)+'</b><br><span class="dim">Model '+pct(b.chance)+', needs '+pct(b.need)+', projects '+b.proj+'. '+cap(b.side)+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'.'
+    +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+b.notes.map(t=>'<br><span class="warn">\u26a0 '+esc(cap(t))+'</span>').join('')+'</div>'}
+async function drawNext(){
+  const id=P.id,d=P.data,lines=betsOn(+id);
+  if(!P.next){$('#p-out').innerHTML='<p class="dim">Working out the projection</p>';const got=await get('/api/prob/'+id).catch(e=>({error:e.message}));if(P.id!==id)return;P.next=got;if(P.tab!=='next')return}
+  const p=P.next,STATS=['minutes','pts','reb','ast','stl','blk','tov','fg3m'],warn=t=>'<p class="warn">\u26a0 '+esc(t)+'</p>';
+  let h=lines.length?'<h3>DraftKings lines, '+day(T.night.night)+'</h3>'+lines.map(([s,b])=>betCard(b,s)).join(''):'';
+  if(p.error)h+='<p>No projection: '+esc(p.error)+'.</p>';
+  else{h+='<h3>Projection</h3><p>'+(p.next?day(p.next.date)+' '+where(p.next.ha,p.next.opp)+'.':'No game on the schedule: home and away averaged, no opponent.')+'</p>';
+    if(p.next)h+=(p.status?warn(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?warn('only '+many(p.joined,'game')+' since changing teams: their role may differ'):'')+'<p class="dim">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+'. '+p.injuries_from+', '+at(p.injuries_as_of)+'.')+'</p>';
+    for(const s of ORDER){const x=p.stats[s];if(!x)continue;h+='<h3>'+cap(STAT[s])+': '+x.proj+' \u00b1'+x.sd+'</h3>'+(x.opp_shift||x.out_shift?'<p class="dim small" style="padding:0">Includes '+[x.opp_shift&&signed(x.opp_shift,2)+' for the opponent',x.out_shift&&signed(x.out_shift,2)+' for who is out and back'].filter(Boolean).join(' and ')+'.</p>':'')+'<div class="chips">'+x.lines.map(l=>'<span>over '+l.line+': <b>'+pct(l.p)+'</b></span>').join('')+'</div>'}}
+  h+=note('Tested month by month from 2025-26 on. The odds landed within about 2 points of what happened in nearly every range. Players listed as out are counted for points, rebounds and assists; limited minutes and late lineup news are not.');
+  if(Object.keys(d.projection).length)h+=more('Plain average of the last 20 games',table(['Stat','Average','\u00b1','Games'],STATS.filter(s=>d.projection[s]).map(s=>cells([cap(STAT[s]||{minutes:'minutes',stl:'steals',blk:'blocks',tov:'turnovers'}[s]),d.projection[s].mean,d.projection[s].std,d.projection[s].n])).join('')));
+  $('#p-out').innerHTML=h}
+let hseq=0;
+const what=()=>$('#h-stat').selectedOptions[0].text.toLowerCase();
+async function loadHits(){const seq=++hseq,line=$('#h-line').value,id=P.id;
+  try{const d=await get('/api/hits/'+id+'?stat='+$('#h-stat').value+(line===''?'':'&line='+line));if(seq!==hseq||P.tab!=='hits')return;$('#h-line').value=d.line;
+    $('#p-out').innerHTML='<h3>Over '+d.line+' '+what()+'</h3>'+table(['Games','Hit rate','Over','Under','Push'],d.windows.map(w=>cells([w.label,'<b>'+(w.games?pct(w.over/w.games):'\u2013')+'</b>',w.over+' of '+w.games,w.under,w.push])).join(''))
+      +'<h3>Last '+many(d.games.length,'game')+'</h3>'+table(['Date','Opp','Min',cap(what())],d.games.map(g=>cells([g.date,where(g.ha,g.opp),g.min,'<b class="'+(g.value>d.line?'over':g.value<d.line?'under':'dim')+'">'+g.value+'</b>'])).join(''))+note('Regular-season games the player appeared in. "Last" can reach into earlier seasons.')}
+  catch(e){if(seq===hseq&&P.tab==='hits')$('#p-out').innerHTML='<p class="warn">'+esc(cap(e.message))+'.</p>'}}
+$('#h-stat').onchange=()=>{$('#h-line').value='';drawPlayer()};
+$('#h-line').onchange=()=>loadHits();
+const step=by=>{$('#h-line').value=Math.max(.5,(parseFloat($('#h-line').value)||0)+by);loadHits()};
+$('#h-down').onclick=()=>step(-1);$('#h-up').onclick=()=>step(1);
+let mseq=0;
+$('#m-opp').onchange=()=>loadMatchup();
+async function loadMatchup(){const seq=++mseq,opp=$('#m-opp').value,id=P.id;
+  try{const d=await get('/api/matchup/'+id+'?stat='+$('#h-stat').value+(opp?'&opp='+opp:''));if(seq!==mseq||P.tab!=='matchup')return;
+    fill($('#m-opp'),[...(d.opp?[]:[['','Pick a team']]),...d.teams.map(t=>[t,t])],d.opp||'');
+    const row=(l,s)=>s?cells([l,'<b>'+(s.diff==null?'\u2013':signed(s.diff,2))+'</b>',s.above==null?'\u2013':pct(s.above),s.games]):'';
+    $('#p-out').innerHTML='<p>'+(d.team?esc(d.name)+' played for '+d.team+' on '+d.team_as_of+'. ':'')+(d.next?'Next: '+day(d.next.date)+' '+where(d.next.ha,d.next.opp)+'.':'No upcoming game on the schedule.')+'</p><p class="dim">'+(d.group?'Same type: '+d.group.members.map(esc).join(', ')+' and others.':esc(d.name)+' has no player type, so only the all-players figures are shown.')+'</p>'
+      +d.seasons.map(s=>'<h3>'+s.label+', '+what()+' against '+d.opp+'</h3>'+table(['Who','vs average','Beat it','Games'],row('Same type vs '+d.opp,s.group)+row('Same type, whole league',s.group_league)+row('Everyone vs '+d.opp,s.everyone))
+        +(s.games.length?more('The '+many(s.games.length,'game')+' behind it',table(['Player','Date',cap(what()),'Usual'],s.games.map(g=>cells([esc(g.name),g.date,'<b class="'+(g.value>g.usual?'over':'under')+'">'+g.value+'</b>',g.usual])).join(''))):'')).join('')
+      +note('Each game is compared with that player\'s own average that season, 10 minutes or more, without '+esc(d.name)+'. Tested as a predictor: it adds very little (points and rebounds, about 0.2%) and nothing reliable for assists or threes. The points and rebounds projections include it.')}
+  catch(e){if(seq===mseq&&P.tab==='matchup')$('#p-out').innerHTML='<p class="warn">'+esc(cap(e.message))+'.</p>'}}
+
+/* Model */
+const PAL=['#f97316','#38bdf8','#4ade80','#f472b6','#a78bfa','#facc15','#fb7185','#34d399','#60a5fa','#c084fc','#fbbf24','#f87171'];
+let K=null;
+async function loadModel(){
+  try{const [s,a]=await Promise.all([get('/api/state'),get('/api/archetypes').catch(()=>null)]);
+    const {label,...base}=s.baseline;
+    $('#m-out').innerHTML='<div class="cols"><div><h2>What it has to work with</h2>'+table(null,[['Players',s.players],['Player games',s.games],['Team games',s.team_games],['Seasons',s.seasons.map(seasonName).join(', ')]].map(cells).join(''))+note('The model refits itself when new results come in. There is nothing to retrain by hand except the player types below.')
+      +'</div><div><h2>The simple average to beat</h2>'+table(['Stat','Average miss'],Object.entries(base).map(([k,v])=>cells([cap(STAT[k]||{minutes:'minutes',stl:'steals',blk:'blocks',tov:'turnovers'}[k]||k),v])).join(''))+note('Measured once: '+esc(label)+'.')+'</div></div>';
+    if(!a){$('#a-types').innerHTML='<p>No player types saved.</p>';return}
+    if(K===null)K=a.k;$('#k-now').textContent=K;
+    $('#a-types').innerHTML=a.clusters.map(c=>'<div class="type" style="--c:'+PAL[c.arch%12]+'"><b>'+esc(cap(c.name||'type '+c.arch))+'</b><br><span class="dim small">'+many(c.size,'player')+(c.desc?'. '+esc(cap(c.desc)):'')+'.</span><p class="small">'+c.top.map(m=>esc(m.name)).join(', ')+'</p>'+more('Numbers','<div class="chips">'+['pts36','reb36','ast36','usg','ts','ftr','ast_tov','pm36'].map(f=>'<span>'+f+' '+c.centroid[f]+'</span>').join('')+'</div>')+'</div>').join('');
+    if($('#a-mapbox').open)drawMap();if($('#a-tools').open)drawQuality()}
+  catch(e){failed('#m-out',e)}}
+$('#a-mapbox').ontoggle=()=>{if($('#a-mapbox').open)drawMap()};
+$('#a-tools').ontoggle=()=>{if($('#a-tools').open)drawQuality()};
+async function drawMap(){try{const s=await get('/api/archetypes/scatter');
+    $('#map').innerHTML=s.points.map((p,i)=>'<circle data-i="'+i+'" cx="'+p.x+'" cy="'+p.y+'" r=".075" fill="'+(p.arch==null?'#6b7280':PAL[p.arch%12])+'" opacity=".85"/>').join('');
+    $('#map').onclick=e=>{const p=s.points[e.target.dataset.i];if(p)$('#map-tip').textContent=p.name+': '+(p.arch==null?'no type':(P.types&&P.types[p.arch])||'type '+p.arch)+', '+Math.round(p.minutes)+' minutes'};
+    if(!P.types)get('/api/archetypes').then(a=>P.types=Object.fromEntries(a.clusters.map(c=>[c.arch,c.name]))).catch(()=>{});
+    $('#map-tip').textContent=s.points.length+' players. Tap a dot. The two directions explain '+pct(s.var[0]+s.var[1])+' of the differences between players.'}
+  catch(e){$('#map-tip').textContent=e.message}}
+async function drawQuality(){
+  try{const q=await get('/api/archetypes/quality'),W=340,H=170,l=10,b=22,t=10,ks=q.km.map(r=>r.k),sil=q.km.map(r=>r.silhouette),bic=q.gmm.map(r=>r.bic),lo=Math.min(...bic),hi=Math.max(...bic),top=Math.max(...sil)||1;
+    const X=i=>l+i*(W-2*l)/((ks.length-1)||1),Y=v=>t+(1-v)*(H-t-b),curve=(v,c,dash,name,raw)=>'<polyline fill="none" stroke="'+c+'" stroke-width="2.5"'+(dash?' stroke-dasharray="5 3"':'')+' points="'+v.map((y,i)=>X(i)+','+Y(y)).join(' ')+'"/>'+v.map((y,i)=>'<circle cx="'+X(i)+'" cy="'+Y(y)+'" r="3" fill="'+c+'"><title>'+ks[i]+' types: '+name+' '+raw[i]+'</title></circle>').join(''),i=ks.indexOf(q.current_k);
+    $('#q-chart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:520px;display:block;margin-top:8px" role="img" aria-label="How well each number of types fits">'+(i<0?'':'<line x1="'+X(i)+'" x2="'+X(i)+'" y1="'+t+'" y2="'+(H-b)+'" stroke="var(--tx)" stroke-dasharray="2 3"/>')+curve(sil.map(v=>v/top),'#7fc8f0',0,'silhouette',sil)+curve(bic.map(v=>(hi-v)/((hi-lo)||1)),'#86dcae',1,'BIC',bic)+ks.map((k,i)=>'<text x="'+X(i)+'" y="'+(H-6)+'" fill="var(--dim)" font-size="10" text-anchor="middle">'+k+'</text>').join('')+'</svg>';
+    $('#q-note').innerHTML='Higher is better on both lines. <span class="under">Solid</span>: how tight the groups are (silhouette). <span class="up">Dashed</span>: fit, less a penalty for more types (BIC), which decides. Best: <b>'+q.auto_k+'</b>. In use: <b>'+q.current_k+'</b> ('+esc(q.method||'no method')+').'}
+  catch(e){$('#q-chart').innerHTML='';$('#q-note').textContent='No comparison saved yet: tap "Let it choose the number".'}}
+let kseq=0;
+const pickK=by=>{K=Math.min(14,Math.max(2,(K||10)+by));kseq++;$('#k-now').textContent=K;$('#k-out').innerHTML='';$('#k-sure').innerHTML=''};
+$('#k-down').onclick=()=>pickK(-1);$('#k-up').onclick=()=>pickK(1);
+$('#k-try').onclick=async()=>{const k=K,seq=++kseq;$('#k-out').innerHTML='<p class="dim">Sorting players into '+k+' types</p>';
+  try{const p=await get('/api/archetypes/preview?k='+k);if(seq!==kseq)return;$('#k-out').innerHTML=p.clusters.map(c=>'<div class="bet"><b>'+esc(cap(c.name))+'</b>, '+many(c.size,'player')+'<br><span class="dim">'+esc(cap(c.desc))+'. '+c.top.map(esc).join(', ')+'</span></div>').join('')+'<div class="row"><button class="btn" id="k-use">Use these '+k+' types</button></div>';
+    $('#k-use').onclick=()=>sure('Replace every player\'s type with these '+k+'?','/api/archetypes/apply',{k})}
+  catch(e){if(seq===kseq)$('#k-out').innerHTML='<p class="warn">'+esc(cap(e.message))+'.</p>'}};
+$('#k-auto').onclick=()=>sure('Work out the best number and replace every player\'s type?','/api/archetypes/optimize');
+// Replacing the types is the one thing here that changes what the model says, so it asks first.
+function sure(text,url,body){
+  const el=$('#k-sure');el.innerHTML='<div class="row"><p style="flex:1 1 220px"><b>'+text+'</b> Live projections and picks can change.</p><button class="btn yes">Yes, replace</button><button class="btn">Cancel</button></div>';$('#k-got').innerHTML='';
+  const [yes,no]=el.querySelectorAll('button');yes.focus();no.onclick=()=>{el.innerHTML=''};const since=Date.now();
+  yes.onclick=async()=>{if(yes.disabled||Date.now()-since<500)return;yes.disabled=no.disabled=true;yes.textContent='Working';
+    try{const r=await get(url,{method:'POST',...(body?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});K=r.k;P.types=null;P.id=null;$('#k-out').innerHTML='';await loadModel();$('#k-got').innerHTML='<p>Done: '+r.k+' types in use.</p>'}
+    catch(e){$('#k-got').innerHTML='<p class="warn">Not changed: '+esc(e.message)+'.</p>'}
+    el.innerHTML=''}}
+$('#k-scan').onclick=async()=>{const b=$('#k-scan'),deep=$('#k-deep').checked;b.disabled=true;$('#scan-out').innerHTML='<p class="dim">Comparing'+(deep?', which can take minutes':'')+'</p>';
+  try{const r=await get('/api/archetypes/scan'+(deep?'?stab=1':''),{method:'POST'});
+    $('#scan-out').innerHTML='<h3>How tight the groups are</h3>'+table(['Types','sil','CH','DB','ARI'],r.rows.map(x=>cells([x.k,x.silhouette,x.ch,x.db,x.ari])).join(''))+'<h3>How well they fit</h3>'+table(['Types','BIC','ICL',...(deep?['stab']:[])],r.gmm.map(x=>cells([x.k,x.bic,x.icl,...(deep?[x.stab]:[])])).join(''))
+      +note('sil, CH and DB measure how separate the groups are, and lean toward fewer types whatever the data. BIC and ICL are lowest at the best number; a small gap between them means players sort cleanly.'+(deep?' stab is how much the groups survive leaving players out: read it as sturdier, not truer.':''))}
+  catch(e){$('#scan-out').innerHTML='<p class="warn">'+esc(cap(e.message))+'.</p>'}
+  b.disabled=false};
+
+addEventListener('hashchange',route);
+setInterval(()=>{if(!$('#lines').hidden)ask()},5000);
+route();
+</script>
+</body>
+</html>

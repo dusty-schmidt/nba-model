@@ -21,7 +21,7 @@ Nothing to start: it is always on, and comes back by itself after a reboot.
 ## The daily page
 
 **http://mothership:8100/picks** shows only what is coming up: the model's picks for games that have not started, or
-every saved line if you tap **All lines**. A game leaves the page when it starts. **Old dashboard**, at the top, opens
+every saved line if you tap **All lines**. A game leaves the page when it starts. **Admin**, at the top, opens
 everything else.
 
 - **Update all lines** gets every market for the soonest night with games still to start: points and threes only come in
@@ -42,8 +42,24 @@ everything else.
   8 games or 5 players shows no number. Newer players have no type yet, so they get all players. It never changes a pick:
   the points and rebounds projections already have a small opponent adjustment, and assists and threes have none, because
   adding one did not reliably make them more accurate.
-- A pick is the same as on **Best bets**: value of 3 or more. The page never spends credits, so points and threes
-  show up only after **update all lines** on the old dashboard.
+- A pick is the same as on **Best bets**: value of 3 or more. Points and threes show up only after
+  **Update all lines**.
+
+## Admin
+
+**http://mothership:8100/admin** has everything behind the picks, in five sections. Each address can be bookmarked.
+
+| Section | What is there |
+|---|---|
+| **Results** | The scorecard (by market, side, value and night), betting blind, and which way lines moved after the picks |
+| **Lines** | Credits left, updating any night's lines (it shows the cost and asks first), what the automatic saves do, and where the credits went by day and by save |
+| **Games** | Spreads, totals and implied totals for a night, and how they moved |
+| **Players** | The sortable table (averages, per minute, lines). Open a player for their games, next-game projection, hit rates and matchup |
+| **Model** | What data it has, the average it has to beat, and the player types: list, map, and changing how many there are |
+
+Changing the player types can change live projections, so it asks first. The times under **Saved by themselves** are when
+something was last saved; the app does not record when the timers last ran. The old dashboard is still at **/**, and the
+sections below describe it. Only sorting players with the older k-means method (**re-cluster**) has to be done there.
 
 ## Find bets for a night
 

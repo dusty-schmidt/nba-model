@@ -108,8 +108,12 @@ or removing a feature touches one place.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
-- `app/static/index.html`: the full dashboard (`/`), one file, no build step. Until there is an admin panel it is the
-  place for everything else; pieces move to `/picks` one at a time (owner, 2026-12-27).
+- `app/static/admin.html`: the admin page (`/admin`), everything behind the picks, on the other features' own routes.
+  `app/admin/` adds only `/api/admin/lines`: each night's cost, credits used (falls in the balance, never requests
+  counted up), the automatic saves and line movement. It only reads.
+- `app/static/shared.css`, `shared.js`: the look and the update button that `/picks` and `/admin` have in common. Anything
+  that spends credits goes through that one button.
+- `app/static/index.html`: the old dashboard (`/`), one file, no build step. It stays as it is until the owner retires it.
 - `research/`: the walk-forward experiments behind the model, each runnable
   (`uv run python -m research.<name>`); `research/README.md` has their results.
 - `tests/`: pytest against a small temporary store, no network.
