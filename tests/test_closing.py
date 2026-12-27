@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app import jobs
 from app.bets import closing, feed, service, watch
 from app.config import settings
 from tests.test_bets import NOW, event, league, odds, player, quiet, web  # noqa: F401
@@ -15,7 +16,12 @@ NAMES = {"pts": "player_points", "reb": "player_rebounds", "ast": "player_assist
 
 @pytest.fixture(autouse=True)
 def quiet_dashboard(monkeypatch):
-    monkeypatch.setattr(closing.watch, "keep_picks", lambda con: 0)
+    monkeypatch.setattr(closing.watch, "keep_picks", lambda con: None)
+
+
+def run(con):
+    """The exit code of a run."""
+    return jobs.run("closing", lambda: closing.run(con))
 
 
 def lines(*stats, line=9.5):
@@ -53,7 +59,7 @@ def closed(con):
 
 
 def test_it_saves_once_just_before_the_start_and_says_which_copy_is_the_closing_one(league, near, monkeypatch):  # noqa: F811
-    assert closing.run(league) == 0
+    assert run(league) == 0
     at(monkeypatch, TIP - timedelta(minutes=4))
     closing.run(league)
     assert paid(near) == [set(NAMES)]
@@ -81,7 +87,7 @@ def test_it_follows_a_start_that_moves(league, near, monkeypatch):  # noqa: F811
 
 def test_nothing_is_asked_when_no_game_is_near(league, near, monkeypatch):  # noqa: F811
     at(monkeypatch, TIP - timedelta(hours=3))
-    assert closing.run(league) == 0 and near.asked == []
+    assert run(league) == 0 and near.asked == []
 
 
 @pytest.mark.parametrize("mode, stats", [
@@ -140,10 +146,10 @@ def test_it_never_spends_below_the_floor(league, near, left, stats):  # noqa: F8
 
 def test_a_failed_save_is_tried_once_more(league, near, monkeypatch):  # noqa: F811
     good, near.odds["e2"] = near.odds["e2"], urllib.error.URLError("down")
-    assert closing.run(league) == 1 and closed(league) == {}
+    assert run(league) == 1 and closed(league) == {}
     near.odds["e2"] = good
     at(monkeypatch, TIP - timedelta(minutes=4))
-    assert closing.run(league) == 0
+    assert run(league) == 0
     assert len(paid(near)) == 2 and len(closed(league)) == 4
 
 
@@ -188,7 +194,7 @@ def test_stats_without_lines_are_looked_for_once_more(league, near, monkeypatch)
 
 def test_the_picks_are_kept_after_a_closing_save(league, near, monkeypatch):  # noqa: F811
     asked = []
-    monkeypatch.setattr(closing.watch, "keep_picks", lambda con: asked.append(service.unkept(con)) or 0)
+    monkeypatch.setattr(closing.watch, "keep_picks", lambda con: asked.append(service.unkept(con)))
     closing.run(league)
     assert len(asked) == 1 and len(asked[0]) == 4
 

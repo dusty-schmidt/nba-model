@@ -200,6 +200,17 @@ $('#l-night').onchange=()=>{if(U.step!=='busy')$('#got').innerHTML='';ask();late
 // The night's latest update again, for when it was made elsewhere or the page has been reloaded.
 async function latest(){const n=$('#l-night').value;$('#l-latest').innerHTML='';if(!n)return;
   try{const v=await get('/api/picks/moves?night='+n);if(n===$('#l-night').value&&v.at&&!$('#got').innerHTML)$('#l-latest').innerHTML=more('What your '+at(v.at)+' update changed',moved(v)||'<p>No model picks to compare.</p>')}catch(e){}}
+const JOBS={closing:['Closing lines',2],watch:['First lines and game lines',10],results:['Finished games',10]};
+function drawJobs(){
+  const now=Date.parse(L.now),mins=t=>(now-Date.parse(t))/6e4,bad=[];
+  const rows=Object.entries(JOBS).map(([k,[name,every]])=>{const j=L.jobs[k];
+    for(const f of j.failed)if(mins(f.at)<2880)bad.push([f.at,name,f.why]);
+    const f=j.failed[j.failed.length-1],late=!j.last||mins(j.last)>every*3+5,broken=f&&(!j.ok||f.at>j.ok);
+    return cells([name+'<small>Every '+every+' minutes</small>',j.last?when(j.last):'Not yet',late?'<span class="warn">Not running</span>':broken?'<span class="warn">Failed</span>':'OK'])});
+  bad.sort((a,b)=>a[0]<b[0]?1:-1);
+  return '<h2>Timers</h2>'+(L.unsaved?'<p class="warn">Lines of '+many(L.unsaved,'game')+' are paid for but not stored yet. The next run tries again, at no cost.</p>':'')
+    +table(['Timer','Last ran','Now'],rows.join(''))
+    +(bad.length?more(many(bad.length,'failure')+' in two days',bad.slice(0,20).map(([t,n,w])=>'<p><b>'+n+', '+when(t)+'.</b> '+esc(w)+'</p>').join('')):'')}
 function drawLines(){
   const a=L.automatic,l=L.last,left=L.nights[0].credits_left,list=s=>s.map(x=>STAT[x]).join(' and '),last=s=>s?'Last saved '+when(s.at)+'.':'None saved yet.';
   $('#l-top').innerHTML='<b class="big" style="color:var(--tx)">'+(left===null?'Credits left: not known yet this month':many(left,'credit')+' left')+'</b><br>They start again on the 1st. Your last update: '+(l.yours?when(l.yours.at):'none yet')+'. The odds feed was last asked '+(L.asked?when(L.asked):'never')+'.';
@@ -208,7 +219,7 @@ function drawLines(){
   $('#l-out').innerHTML='<h2>Saved by themselves</h2>'
     +'<p><b>First lines.</b> '+cap(list(a.first))+', when DraftKings posts them, up to two days ahead. Stops at '+a.first_floor+' credits. '+last(l.first)+'</p>'
     +'<p><b>Closing lines.</b> '+how[a.closing]+' Stops at '+a.closing_floor+' credits. '+last(l.closing)+'</p>'
-    +note('These times are when something was saved, not when the timers last ran: the app does not record that. An update of yours can go below both limits, and then the automatic saves stop.')
+    +note('An update of yours can go below both limits, and then the automatic saves stop.')+drawJobs()
     +'<h2>Where the credits went</h2>'+(L.days.length?table(['Day','You','First','Closing','Left'],L.days.map(d=>cells([day(d.day),n(d.yours),n(d.first),n(d.closing),d.left===null?'\u2013':d.left])).join('')):'<p>Nothing spent yet.</p>')
     +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')}
 

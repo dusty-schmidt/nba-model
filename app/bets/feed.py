@@ -10,6 +10,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from app.config import settings
@@ -62,12 +63,12 @@ def _get(path, **params):
 def events(con):
     """(games still to start, credits left), which is free to ask. The list is kept for nights()."""
     found, left = _get("/events")
-    con.execute("delete from prop_events")
-    con.executemany("insert into prop_events values (?,?,?,?)", [
-        (e["id"], e["commence_time"], e["home_team"], e["away_team"]) for e in found])
-    con.executemany("insert or replace into prop_starts values (?,?,?)", [
-        (e["id"], e["commence_time"], stamp(now())) for e in found])
-    con.commit()
+    with con:
+        con.execute("delete from prop_events")
+        con.executemany("insert into prop_events values (?,?,?,?)", [
+            (e["id"], e["commence_time"], e["home_team"], e["away_team"]) for e in found])
+        con.executemany("insert or replace into prop_starts values (?,?,?)", [
+            (e["id"], e["commence_time"], stamp(now())) for e in found])
     return [e for e in found if e["commence_time"] > stamp(now())], _credits(left)
 
 
@@ -87,8 +88,50 @@ def cost(con, night):
         "select commence from prop_events where commence > ?", (stamp(now()),)))
 
 
-def _save_game(con, e, stats, fetched):
-    """Fetch and store one game's lines in one request: (stats that had any, credits left)."""
+def held():
+    """The files of paid lines that are not in the store yet."""
+    return sorted((settings.data_dir / "unsaved").glob("*.json"))
+
+
+def _hold(paid):
+    """Keep paid lines in a file until the store has them."""
+    path = settings.data_dir / "unsaved" / f"{paid['fetched'].replace(':', '')}-{paid['event']}-{paid['stats'][0]}.json"
+    path.parent.mkdir(exist_ok=True)
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(paid))
+    part.replace(path)
+    return path
+
+
+def _store(con, path):
+    """Put one held file's lines into the store, all or nothing and only once, then drop the file."""
+    paid = json.loads(path.read_text())
+    event, fetched, stats = paid["event"], paid["fetched"], paid["stats"]
+    with con:
+        con.execute("begin immediate")
+        if not con.execute("select 1 from prop_lines where event_id=? and fetched_at=? and stat=?",
+                           (event, fetched, stats[0])).fetchone():
+            con.executemany("insert into prop_lines values (?,?,?,?,?,?,?,?,?,?)", paid["lines"])
+            if paid["kind"]:
+                _record(con, fetched, stats, 1, paid["left"], paid["night"], paid["kind"])
+            if paid["kind"] == "closing":
+                con.executemany("update prop_closing set closed_at=?, paid=1 where event_id=? and stat=?",
+                                [(fetched, event, stat) for stat in stats])
+    path.unlink(missing_ok=True)
+
+
+def store_held(con):
+    """Store what an earlier run paid for but could not save. Returns how many games that was."""
+    files = held()
+    for path in files:
+        _store(con, path)
+        print(f"stored lines paid for earlier: {path.stem}", flush=True)
+    return len(files)
+
+
+def _save_game(con, e, stats, fetched, kind=None):
+    """Fetch and store one game's lines in one request: (stats that had any, credits left). With a kind, the
+    fetch is written down with them."""
     found, left = _get(f"/events/{e['id']}/odds", bookmakers="draftkings",
                        markets=",".join(MARKETS[s] for s in stats), oddsFormat="american")
     lines = {}
@@ -97,29 +140,26 @@ def _save_game(con, e, stats, fetched):
             stat = next((s for s in stats if MARKETS[s] == market["key"]), None)
             for o in market["outcomes"] if stat else ():
                 lines.setdefault((stat, o["description"], o["point"]), {})[o["name"]] = o["price"]
-    con.executemany("insert into prop_lines values (?,?,?,?,?,?,?,?,?,?)", [
-        (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
-         name, line, prices.get("Over"), prices.get("Under"))
-        for (stat, name, line), prices in lines.items()])
-    con.commit()  # paid for, so kept even if the next game's request fails
-    return {stat for stat, _, _ in lines}, _credits(left)
+    had, left = {stat for stat, _, _ in lines}, _credits(left)
+    if had:  # paid for, so kept even if the store is locked or the next game's request fails
+        _store(con, _hold({
+            "event": e["id"], "fetched": fetched, "night": game_date(e["commence_time"]), "kind": kind,
+            "left": left, "stats": sorted(had), "lines": [
+                (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
+                 name, line, prices.get("Over"), prices.get("Under"))
+                for (stat, name, line), prices in lines.items()]}))
+    return had, left
 
 
-def _record(con, fetched, stats, games, left, kind):
+def _record(con, fetched, stats, games, left, night, kind):
     con.executemany("insert into prop_fetches (fetched_at, stat, games, credits_left, night, kind) "
-                    "values (?,?,?,?,?,?)", [
-                        (fetched, stat, len(games), left, game_date(games[0]["commence_time"]), kind)
-                        for stat in stats])
-    con.commit()
+                    "values (?,?,?,?,?,?)", [(fetched, stat, games, left, night, kind) for stat in stats])
 
 
 def save(con, game, stats, kind):
     """Fetch and store one game's lines. Costs one credit for each stat that has lines; asking for
     lines that are not up yet is free. Returns the stats that had any."""
-    fetched = stamp(now())
-    had, left = _save_game(con, game, stats, fetched)
-    _record(con, fetched, had, [game], left, kind)
-    return had
+    return _save_game(con, game, stats, stamp(now()), kind)[0]
 
 
 def _last_full(con, stat, night):
@@ -137,6 +177,7 @@ def fetch(con, night=None):
         known = night or next(iter(nights(con)), None)
         if known in _done and _done[known] > asked - AGAIN_AFTER:
             return 0, ["Player lines were updated less than a minute ago, so nothing was spent"]
+        store_held(con)
         listed, before = events(con)
         night = night or next(iter(nights(con)), None)
         games = [e for e in listed if game_date(e["commence_time"]) == night]
@@ -160,7 +201,9 @@ def fetch(con, night=None):
         if len(failed) == len(games):
             raise FeedError(failed[games[0]["id"]])
         # Only a look at every game may hide older lines as taken down (see current).
-        _record(con, fetched, set().union(*had.values()) if failed else MARKETS, games, left, "part" if failed else "all")
+        with con:
+            _record(con, fetched, set().union(*had.values()) if failed else MARKETS, len(games), left, night,
+                    "part" if failed else "all")
         _done[night] = now()
         title = {e["id"]: f"{e['away_team']} @ {e['home_team']}" for e in games}
         missing = [f"No new player lines for {title[e]}: {why}" for e, why in failed.items()]

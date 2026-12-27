@@ -9,11 +9,12 @@ on the same runs; those are free, and a failure there never stops the player lin
 Usage: python -m app.bets.watch
 """
 import signal
+import sqlite3
 import sys
 import urllib.request
 from datetime import datetime, timedelta
 
-from app import store
+from app import jobs, store
 from app.bets import feed, service
 from app.config import settings
 from app.gamelines import service as gamelines
@@ -39,6 +40,7 @@ def _due(con, game):
 
 
 def run(con):
+    feed.store_held(con)
     games, left = feed.events(con)
     for game in games:
         first, last = _due(con, game)
@@ -56,28 +58,24 @@ def keep_picks(con):
     """Have the dashboard keep the picks on new lines, including any a run before this one missed.
     It has the models ready; fitting them here as well once stalled the computer."""
     if not service.unkept(con):
-        return 0
+        return
     try:
         urllib.request.urlopen(urllib.request.Request(DASHBOARD, method="POST"), timeout=60).read()
     except OSError as error:
-        print(f"picks not kept yet, the next run tries again: {error}", file=sys.stderr)
-        return 1
-    return 0
+        jobs.failed(f"picks not kept yet, the next run tries again: {error}")
 
 
-def main():
-    con, failed = store.connect(), 0
+def work():
+    con = store.connect()
     if settings.odds_api_key:
         try:
             run(con)
-        except feed.FeedError as error:
-            print(error, file=sys.stderr)
-            failed = 1
-        failed = keep_picks(con) or failed
+        except (feed.FeedError, sqlite3.OperationalError) as error:
+            jobs.failed(error)
+        keep_picks(con)
     gamelines.watch(con)
-    return failed
 
 
 if __name__ == "__main__":
     signal.alarm(240)  # the timer gives up after 5 minutes, but can only stop `docker exec`, not this
-    sys.exit(main())
+    sys.exit(jobs.run("watch", work))
