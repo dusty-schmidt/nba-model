@@ -101,7 +101,12 @@ or removing a feature touches one place.
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
 - `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
-- `app/static/index.html`: the mobile dashboard, one file, no build step.
+- `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
+  (which decides the picks), with the other side of each line and hit counts for the season, last 10 and last 5.
+  It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
+- `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
+- `app/static/index.html`: the full dashboard (`/`), one file, no build step. Until there is an admin panel it is the
+  place for everything else; pieces move to `/picks` one at a time (owner, 2026-12-27).
 - `research/`: the walk-forward experiments behind the model, each runnable
   (`uv run python -m research.<name>`); `research/README.md` has their results.
 - `tests/`: pytest against a small temporary store, no network.

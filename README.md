@@ -18,6 +18,22 @@ Treat the picks as a list to look into, not bets to place. The app never places 
 
 Nothing to start: it is always on, and comes back by itself after a reboot.
 
+## The daily page
+
+**http://mothership:8100/picks** shows only what is coming up: the model's picks for games that have not started, or
+every saved line if you tap **All lines**. A game leaves the page when it starts. **Old dashboard**, at the top, opens
+everything else.
+
+- **Over / Under** splits the picks. With **All lines** it shows that side of every line, picked or not.
+- **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
+  the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
+  and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
+- Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
+- A yellow **⚠** counts the warnings on a pick. Tap the player to read them, with the model's chance, who is out, when
+  the line was saved and the last 10 results.
+- A pick is the same as on **Best bets**: value of 3 or more. The page never spends credits, so points and threes
+  show up only after **update all lines** on the old dashboard.
+
 ## Find bets for a night
 
 1. Open **Best bets**.

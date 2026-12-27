@@ -13,6 +13,7 @@ from app.config import settings
 from app.gamelines.router import router as gamelines_router
 from app.hits.router import router as hits_router
 from app.matchups.router import router as matchups_router
+from app.picks.router import router as picks_router
 from app.players.router import router as players_router
 from app.projections.router import router as projections_router
 from app.table.router import router as table_router
@@ -22,9 +23,11 @@ logging.basicConfig(level=settings.log_level, format="%(levelname)s %(name)s: %(
 log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).parent / "static" / "index.html"
+PICKS = PAGE.with_name("picks.html")
 
 app = FastAPI(title=settings.app_name)
 app.include_router(players_router)
+app.include_router(picks_router)
 app.include_router(table_router)
 app.include_router(projections_router)
 app.include_router(hits_router)
@@ -55,6 +58,12 @@ def crash(request: Request, exc: Exception):
 def page():
     """The mobile dashboard: one HTML file, no build step, talking to the /api routes."""
     return FileResponse(PAGE)
+
+
+@app.get("/picks", include_in_schema=False)
+def picks_page():
+    """The daily page: upcoming lines and the model's picks. Everything else is on the dashboard."""
+    return FileResponse(PICKS)
 
 
 @app.get("/health")
