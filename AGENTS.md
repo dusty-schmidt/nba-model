@@ -83,7 +83,8 @@ or removing a feature touches one place.
   a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
-  made-up bettors who take every over and every under on the same lines.
+  made-up bettors who take every over and every under on the same lines, and a third who takes only the value
+  picks the line then clearly moved toward, at the later line and price (`moved_to`).
 - `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
   show only: `research/README.md` has what they are worth to the projections.

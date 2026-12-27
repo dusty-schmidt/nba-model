@@ -105,14 +105,21 @@ all lines**.
 ### Betting blind
 
 Under the scorecard, two made-up bettors put $10 on every line saved: one always takes the over, one
-always the under. They show whether unders really do better, and whether the model adds anything.
+always the under. They show whether unders really do better, and whether the model adds anything. A third,
+**model + market**, bets only the model's value picks that DraftKings' line then moved toward.
 
-- Both take the same lines, at the line and price the model was judged on, starting with the
+- Every over and every under take the same lines, at the line and price the model was judged on, starting with the
   December 25, 2026 games. A line with a price on only one side is left out for both.
 - **W-L-ret** is won, lost and returned (sat out, or landed exactly on the line).
 - Compare **model's unders** with **every under**. If the model's don't win by more, it is only finding
   the lean toward unders, not better bets. The same goes for overs.
 - One of them beating the other is not a profit: look at the dollars, and at won against needed.
+- **model + market** waits for a clear move toward the pick: the number changed that way, or DraftKings' own
+  chance of it (without its cut) rose 3 points or more. It bets at the line and price saved after the move, which
+  are usually worse than the first ones, and keeps the bet if the line moves back. Only lines saved before the
+  game began count. Tap it for the split by stat and by side.
+- A pick with no later line saved can never qualify; the card says how many. Rebounds and assists get a later line
+  by themselves just before tip-off. Points and threes only do if you tap **update all lines** at least twice.
 
 ## Browse the table
 

@@ -210,3 +210,86 @@ def test_a_store_from_before_gets_the_new_columns(con):
     con.execute("insert into prop_picks values ('e', 'reb', 'P', 's', 'over', 1.5, -110, 0.5, 0.0)")
     con.commit()
     assert store.connect().execute("select player, recorded, excluded from prop_picks").fetchall() == [("P", None, None)]
+
+
+def save(con, clock, name, line, over=-110, under=-110):
+    """A later copy of a rebounds line; the first is saved at 01:00 and the game is due at 03:00."""
+    con.execute("insert into prop_lines select ?, stat, event_id, commence, home, away, player, ?, ?, ? "
+                "from prop_lines where player=? limit 1", (f"2026-01-21T{clock}:00Z", line, over, under, name))
+    con.commit()
+
+
+def market(client):
+    return score(client)["market"]
+
+
+def test_the_third_bettor_takes_value_picks_the_market_moved_toward_at_the_later_price(league, client, web):  # noqa: F811
+    # Both picks are unders. Luka's line drops, so the bet is at 8.5, which 9 loses; at 9.5 it would have won.
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    save(league, "02:00", "Luka Doncic", 8.5, 100, -120)
+    save(league, "02:00", "Derrick Jones", 10.5, 120, -140)
+    assert market(client)["bets"] == 0  # nothing until the game is over
+    finish(league, luka=9, jones=7)
+    found = market(client)
+    assert (found["bets"], found["won"], found["lost"], found["units"]) == (1, 0, 1, -1)
+    assert found["needed"] == pytest.approx(120 / 220, abs=0.06)
+    assert (found["picks"], found["no_later"]) == (2, 0)
+    assert [(g["label"], g["bets"]) for g in found["stat"]] == [("reb", 1)]
+    assert [(g["label"], g["bets"]) for g in found["side"]] == [("under", 1)]
+    assert score(client)["total"]["won"] == 2  # the scorecard still judges the first line
+
+
+@pytest.mark.parametrize("over, under, bets", [
+    (105, -125, 1),    # the under's no-vig chance: 50% to 53.2%
+    (-103, -117, 0),   # to 51.5%
+    (-125, 105, 0)])   # moved away
+def test_a_price_has_to_move_three_points(league, client, web, over, under, bets):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    save(league, "02:00", "Luka Doncic", 9.5, over, under)
+    finish(league, luka=7)
+    assert market(client)["bets"] == bets
+
+
+def test_a_number_that_moves_away_is_no_bet_whatever_its_price(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    save(league, "02:00", "Luka Doncic", 10.5, 150, -190)
+    finish(league, luka=7)
+    assert market(client)["bets"] == 0
+
+
+def test_the_bet_is_made_at_the_first_move_and_stands(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110))
+    save(league, "01:30", "Luka Doncic", 8.5, -110, 100)
+    save(league, "02:00", "Luka Doncic", 7.5)
+    save(league, "02:30", "Luka Doncic", 10.5)
+    finish(league, luka=8)
+    found = market(client)
+    assert (found["bets"], found["won"], found["units"]) == (1, 1, 1.0)
+
+
+def test_a_pick_without_a_later_copy_before_the_game_is_counted_as_never_tested(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    league.execute("insert or replace into prop_starts select event_id, '2026-01-21T02:50:00Z', '2026-01-21T04:00:00Z' "
+                   "from prop_picks limit 1")
+    save(league, "02:50", "Luka Doncic", 8.5)  # the game began that moment
+    finish(league, luka=7, jones=7)
+    found = market(client)
+    assert (found["bets"], found["picks"], found["no_later"]) == (0, 2, 2)
+
+
+def test_the_third_bettor_gets_returned_bets_back_and_skips_what_is_left_out(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 10.5, 120, -140))
+    save(league, "02:00", "Luka Doncic", 8)
+    save(league, "02:00", "Derrick Jones", 9.5)
+    league.execute("update prop_picks set excluded='may be late' where line=10.5")
+    finish(league, luka=8, jones=7)
+    found = market(client)
+    assert (found["bets"], found["returned"], found["units"], found["picks"]) == (1, 1, 0, 1)
+
+
+def test_the_third_bettor_needs_value(league, client, web):  # noqa: F811
+    picks(client, web, ("Derrick Jones", 8.5, -125, -170))
+    side = league.execute("select side from prop_picks").fetchone()[0]
+    save(league, "02:00", "Derrick Jones", 7.5 if side == "under" else 9.5)
+    finish(league, jones=7)
+    assert (market(client)["bets"], market(client)["picks"]) == (0, 0)

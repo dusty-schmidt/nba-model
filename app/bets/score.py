@@ -8,6 +8,9 @@ closer: the average squared miss (Brier score) of the model's chance and of Draf
 Beside the model are two made-up bettors, one taking every over and one every under, on the same saved
 lines. A pick made after its game began, or marked `excluded` in the store, counts nowhere, and its line is
 taken from them too. A line only one of them could take, or whose player the store doesn't know, is left out for both.
+
+A third takes only the value picks the market then agreed with: the first copy saved before the game in which the
+number, or DraftKings' own chance of it, had clearly moved toward the pick, at that copy's line and price.
 """
 import collections
 
@@ -15,16 +18,17 @@ from app import names, store
 from app.bets import feed
 from app.bets.service import STATS, VALUE, break_even
 
+MOVE = 0.03  # a smaller change in DraftKings' chance, at the same number, is not a clear move
 SIZES = ((0.03, 0.05, "3 to 5"), (0.05, 0.10, "5 to 10"), (0.10, 9, "10 and up"))
 
 
 def _lines(con):
     """One saved line per player, stat and game, on every game the model has judged: the one its pick
-    was made on, or the first saved where it made none. (tip, home, away, stat, player, line, over
+    was made on, or the first saved where it made none. (event, when it was saved, tip, home, away, stat, player, line, over
     price, under price, side, chance, gap, recorded, why it is left out); the last five are None without a pick."""
     found = {}
-    for event, *line in con.execute(
-            "select l.event_id, l.commence, l.home, l.away, l.stat, l.player, l.line, l.over_price, "
+    for line in con.execute(
+            "select l.event_id, l.fetched_at, l.commence, l.home, l.away, l.stat, l.player, l.line, l.over_price, "
             "l.under_price, k.side, k.chance, k.gap, k.recorded, coalesce(k.excluded, case when "
             "k.recorded >= coalesce(s.start, l.commence) then case when s.seen >= s.start "
             "then 'made after the game began' else 'made after the scheduled start' end end) "
@@ -34,8 +38,43 @@ def _lines(con):
             "where l.event_id in (select event_id from prop_picks) "
             "and (k.seen is null or (l.fetched_at=k.seen and l.line=k.line)) "
             "order by l.fetched_at, l.rowid"):
-        found.setdefault((event, line[3], line[4]), line)
+        found.setdefault((line[0], line[5], line[6]), line)
     return found.values()
+
+
+def _copies(con):
+    """{(event, stat, player): [(when saved, line, over price, under price)]}, oldest first, from before the
+    game began: the real start once the odds feed has given it, the scheduled one until then."""
+    found = collections.defaultdict(list)
+    for event, stat, player, *copy in con.execute(
+            "select l.event_id, l.stat, l.player, l.fetched_at, l.line, l.over_price, l.under_price "
+            "from prop_lines l left join prop_starts s on s.event_id=l.event_id "
+            "where l.fetched_at < coalesce(s.start, l.commence) order by l.fetched_at, l.rowid"):
+        found[event, stat, player].append(copy)
+    return found
+
+
+def _fair(side, over, under):
+    """DraftKings' chance of a side without its cut, or None with a price on only one side."""
+    if over is None or under is None:
+        return None
+    over, under = break_even(over), break_even(under)
+    return (over if side == "over" else under) / (over + under)
+
+
+def moved_to(side, first, later):
+    """The first of the later copies whose line had clearly moved toward a side, as (line, price), or None.
+    `first` and each copy are (line, over price, under price)."""
+    was = _fair(side, *first[1:])
+    for line, over, under in later:
+        price, now = over if side == "over" else under, _fair(side, over, under)
+        if line != first[0]:
+            toward = (line > first[0]) == (side == "over")
+        else:
+            toward = was is not None and now is not None and round(now - was, 4) >= MOVE
+        if toward and price is not None:
+            return line, price
+    return None
 
 
 def _games(con):
@@ -72,9 +111,13 @@ def _record(label, bets):
             "units": round(sum(b["units"] for b in decided), 2)}
 
 
+def _split(bets, key, labels):
+    found = [_record(label, [b for b in bets if b[key] == label]) for label in labels]
+    return [g for g in found if g["bets"]]
+
+
 def _bettor(label, bets):
-    by_stat = [_record(stat, [b for b in bets if b["stat"] == stat]) for stat in STATS]
-    return {**_record(label, bets), "stat": [g for g in by_stat if g["bets"]]}
+    return {**_record(label, bets), "stat": _split(bets, "stat", STATS)}
 
 
 def _group(bets, key, labels):
@@ -89,9 +132,10 @@ def _size(bet):
 def card():
     con = store.connect()
     abbrev, people, games = names.teams(con), names.players(con), _games(con)
+    copies, market, no_later = _copies(con), [], 0
     bets, blind, waiting, left_out, misses = [], {"over": [], "under": []}, 0, 0, []
     excluded, held = collections.Counter(), set(con.execute("select game_id, espn_id from held_players"))
-    for tip, home, away, stat, player, line, over, under, side, chance, gap, recorded, why in _lines(con):
+    for event, seen, tip, home, away, stat, player, line, over, under, side, chance, gap, recorded, why in _lines(con):
         night = feed.game_date(tip)
         game = games.get((night, abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])))
         if why:
@@ -125,6 +169,13 @@ def card():
             bets.append({"night": night, "name": player, "stat": stat, "side": side, "line": line,
                          "price": price, "gap": gap, "chance": chance, "need": need, "actual": actual,
                          "recorded": recorded, "result": result, "units": units})
+            later = [copy for at, *copy in copies[event, stat, player] if at > seen]
+            no_later += not later
+            agreed = moved_to(side, (line, over, under), later)
+            if agreed:
+                result, units = _settle(side, *agreed, actual)
+                market.append({"stat": stat, "side": side, "need": break_even(agreed[1]),
+                               "result": result, "units": units})
     decided = [b for b in bets if b["result"] in ("won", "lost")]
     nights = []
     for night in sorted({b["night"] for b in bets}, reverse=True):
@@ -137,6 +188,8 @@ def card():
                         _bettor("model's picks", bets),
                         *(_bettor(f"model's {side}s", [b for b in bets if b["side"] == side])
                           for side in ("over", "under"))],
+            "market": {**_bettor("model + market", market), "side": _split(market, "side", ("over", "under")),
+                       "picks": len(bets), "no_later": no_later},
             "left_out": left_out,
             "excluded": [{"night": night, "game": game, "why": why, "n": n}
                          for (night, game, why), n in sorted(excluded.items())],
