@@ -32,9 +32,12 @@ everything else.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
-- Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
+- Filter by game, market, player or team, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
 - Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
-  where it is **now** at that side's price, who is out, any warnings (counted by the yellow **⚠**) and the last 10 results.
+  where it is **now** at that side's price, who is out, and the last 10 results.
+- Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
+  20+ minutes is day-to-day (they are counted as playing), under 30 games of history, 20 games or fewer since joining the
+  team, the last 3 games' minutes well off the 10 before, or 3 or more of the last 10 games missed and back for 3 or fewer.
 - **First saved** is the first copy the app took of the line, not always DraftKings' own opening line. **Toward the pick**
   means the same bet now costs more: the line moved the pick's way, or at the same line its price got worse. With only one
   copy so far, it says so. If the model picked the other side on the first line, it says that too.
@@ -110,6 +113,8 @@ These are for information. The model has no tested edge on spreads or totals, an
 | projects 8.4 | The model's average for that game |
 | under in 6 of last 10 | How often it would have won lately, at this line |
 | first seen at 10.5 | The first line the app saved. Here the line has since dropped toward the under |
+
+These show on the old dashboard only; **/picks** and **/admin** give plain facts instead (see above).
 
 | Warning | What to do |
 |---|---|

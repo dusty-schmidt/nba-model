@@ -17,7 +17,9 @@ STATS = tuple(feed.MARKETS)
 VALUE = 0.03  # a smaller gap is within the model's error; the page uses the same figure
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
+MISSED, BACK = 3, 3  # of the last 10 games, and games since
 FRESH = timedelta(hours=1)  # a pick is only kept while its line is this new, never after the fact
+FEW_GAMES = 30
 NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
 
 
@@ -34,7 +36,20 @@ def _chances(res, stat, line):
     return {"over": over / total, "under": under / total} if total else None
 
 
+def _minutes_changed(log):
+    """The last 3 games' minutes beside the 10 before, in words, when they are well apart."""
+    mins = [g["mins"] for g in log]
+    recent, before = mins[-3:], mins[-13:-3]
+    if len(before) < 5:
+        return None
+    now3, usual = sum(recent) / len(recent), sum(before) / len(before)
+    if 0.8 * usual <= now3 <= 1.25 * usual:
+        return None
+    return f"{now3:.0f} minutes a game in the last 3, {usual:.0f} in the {len(before)} before"
+
+
 def _notes(bet, book, res):
+    """The old dashboard's warnings; /picks and /admin show _reasons()."""
     notes, log, today = [], res["log"], res["next"]["date"]
     for day in res["pending"]:
         notes.append(f"their {day} game is not counted yet")
@@ -44,19 +59,46 @@ def _notes(bet, book, res):
         plural = "" if res["joined"] == 1 else "s"
         notes.append(f"only {res['joined']} game{plural} since joining {res['team']}: "
                      "their role may differ")
-    mins = [g["mins"] for g in log]
-    recent, before = mins[-3:], mins[-13:-3]
-    if len(before) >= 5:
-        now3, usual = sum(recent) / len(recent), sum(before) / len(before)
-        if now3 < 0.8 * usual or now3 > 1.25 * usual:
-            notes.append(f"{now3:.0f} minutes a game in the last 3, {usual:.0f} in the "
-                         f"{len(before)} before")
+    changed = _minutes_changed(log)
+    if changed:
+        notes.append(changed)
     last = log[-1]["date"][:10]
     if (date.fromisoformat(today) - date.fromisoformat(last)).days > AWAY_DAYS:
         notes.append(f"last played {last}")
     if book is not None and bet["chance"] - book > FAR_FROM_BOOK:
         notes.append(f"far from the book, which says about {book:.0%}: look for news first")
     return notes
+
+
+def _reasons(res):
+    """What is known about this player that the projection does not count, or has seen little of: short
+    facts, whatever the bet's value. The cutoffs are the ones research/gaps.md looked at."""
+    found, attended = [], res["attended"]
+    for day in res["pending"]:
+        found.append(f"their {day} game is not counted yet")
+    if injuries.is_unsure(res["status"]):
+        found.append(f"{res['status'].lower()}, counted as playing")
+    if res["unsure"]:
+        *some, last = res["unsure"]
+        found.append(f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} "
+                     "day-to-day and counted as playing")
+    if attended.count(False) >= MISSED:
+        since = attended[::-1].index(False)
+        if since == 0:
+            gone = attended[::-1].index(True) if True in attended else len(attended)
+            if gone >= MISSED:
+                found.append(f"missed the last {gone} games")
+        elif since <= BACK:
+            found.append(f"back for {since} game{'' if since == 1 else 's'} after missing "
+                         f"{attended.count(False)} of the last {len(attended)}")
+    if res["joined"] is not None and res["joined"] <= NEW_TEAM:
+        found.append(f"{res['joined']} game{'' if res['joined'] == 1 else 's'} since joining {res['team']}")
+    if len(res["log"]) < FEW_GAMES:
+        found.append(f"{len(res['log'])} games of history")
+    changed = _minutes_changed(res["log"])
+    if changed:
+        found.append(changed)
+    return found
 
 
 def _rate(stat, res, tip, line, over, under):
@@ -74,7 +116,7 @@ def _rate(stat, res, tip, line, over, under):
            "side": side, "price": prices[side], "chance": chances[side], "need": need,
            "proj": round(res["stats"][stat]["proj"], 1),
            "out": [o["name"] for o in res["out"]], "last10": sum(won[-10:]), "last20": sum(won), "games": len(won)}
-    bet["notes"] = _notes(bet, book, res)
+    bet["notes"], bet["reasons"] = _notes(bet, book, res), _reasons(res)
     bet["gap"] = round(bet["chance"] - need, 3)
     bet["chance"], bet["need"] = round(bet["chance"], 3), round(need, 3)
     return bet

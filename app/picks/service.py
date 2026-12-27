@@ -85,7 +85,7 @@ def _night(con, stat, night, abbrev, people):
             "name": bet["name"] if bet else player, "team": bet["team"] if bet else None,
             "proj": bet["proj"] if bet else None, "side": bet["side"] if bet else None,
             "pick": bool(bet) and bet["gap"] >= bets.VALUE, "why": None if bet else why[player, line],
-            "notes": bet["notes"] if bet else [], "out": bet["out"] if bet else [],
+            "reasons": bet["reasons"] if bet else [], "out": bet["out"] if bet else [],
             # When the first copy was saved, if it is not this one; and the pick made on it, if it was the other side.
             "first": first and first["at"],
             "switched": dict(zip(("side", "line"), picked)) if bet and picked and picked[0] != bet["side"] else None,

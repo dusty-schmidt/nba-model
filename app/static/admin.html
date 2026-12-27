@@ -232,13 +232,13 @@ function games(d){
     +note('Implied is what the spread and total say a team will score. The last two columns set it against the team\'s average this season and in its last 10, without overtime games. For information only: the model has no tested edge on spreads or totals.')}
 
 /* Players: the table. A view is a list of columns: [heading, value to sort by, how to show it (optional)]. */
-const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Value',-1]},season:null,night:null};
+const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Player',1]},season:null,night:null};
 const BOX=[['Pts','pts'],['Reb','reb'],['Ast','ast'],['3pm','fg3m'],['Stl','stl'],['Blk','blk'],['TO','tov']],box=k=>BOX.map(([h,s])=>[h,r=>r[k]&&r[k][s],one]);
 const COLS={
   avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
   per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
   lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
-    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')+(r.bet.notes.length?' <span class="warn">\u26a0</span>':'')],
+    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')],
     ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
     ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
 const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
@@ -272,7 +272,7 @@ function drawTable(){
   $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.gap>=.03)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
     +cols.slice(1).map(([,g,show])=>{const v=g(r);return '<td>'+(v==null?'<span class="dim">\u2013</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="dim">'+(T.season&&(T.night||!lines)?'No matches':'Loading')+'</td></tr>';
   $('#t-info').textContent=tableInfo(rows.length,few);
-  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'\u26a0 has a warning: open the player to read it.':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
+  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
   others(q,new Set(rows.map(r=>r.pid)))}
 // A search also finds players who are in the store but not in this table, such as those out all season.
 let oseq=0;
@@ -315,15 +315,15 @@ function playerGames(d){
     +(d.per36?'<h3>Per 36 minutes, '+seasonName(d.latest_season)+'</h3><div class="chips">'+Object.entries(d.per36).map(([k,x])=>'<span>'+k+' '+(x==null?'\u2013':x)+'</span>').join('')+'</div>':'')}
 function betCard(b,s){const n=Math.min(10,b.games);
   return '<div class="bet"><b><span class="'+b.side+'">'+cap(b.side)+' '+b.line+'</span> '+STAT[s]+' '+odds(b.price)+'</b>, value <b>'+signed(100*b.gap)+'</b><br><span class="dim">Model '+pct(b.chance)+', needs '+pct(b.need)+', projects '+b.proj+'. '+cap(b.side)+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'.'
-    +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+b.notes.map(t=>'<br><span class="warn">\u26a0 '+esc(cap(t))+'</span>').join('')+'</div>'}
+    +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+'</div>'}
 async function drawNext(){
   const id=P.id,d=P.data,lines=betsOn(+id);
   if(!P.next){$('#p-out').innerHTML='<p class="dim">Working out the projection</p>';const got=await get('/api/prob/'+id).catch(e=>({error:e.message}));if(P.id!==id)return;P.next=got;if(P.tab!=='next')return}
-  const p=P.next,STATS=['minutes','pts','reb','ast','stl','blk','tov','fg3m'],warn=t=>'<p class="warn">\u26a0 '+esc(t)+'</p>';
-  let h=lines.length?'<h3>DraftKings lines, '+day(T.night.night)+'</h3>'+lines.map(([s,b])=>betCard(b,s)).join(''):'';
+  const p=P.next,STATS=['minutes','pts','reb','ast','stl','blk','tov','fg3m'],fact=t=>'<p>'+esc(t)+'.</p>';
+  let h=lines.length?'<h3>DraftKings lines, '+day(T.night.night)+'</h3>'+lines.map(([s,b])=>betCard(b,s)).join('')+[...new Set(lines.flatMap(([,b])=>b.reasons))].map(t=>'<p>'+esc(cap(t))+'.</p>').join(''):'';
   if(p.error)h+='<p>No projection: '+esc(p.error)+'.</p>';
   else{h+='<h3>Projection</h3><p>'+(p.next?day(p.next.date)+' '+where(p.next.ha,p.next.opp)+'.':'No game on the schedule: home and away averaged, no opponent.')+'</p>';
-    if(p.next)h+=(p.status?warn(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?warn('only '+many(p.joined,'game')+' since changing teams: their role may differ'):'')+'<p class="dim">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+'. '+p.injuries_from+', '+at(p.injuries_as_of)+'.')+'</p>';
+    if(p.next)h+=(p.status?fact(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?fact(many(p.joined,'game')+' since changing teams'):'')+'<p class="dim">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+'. '+p.injuries_from+', '+at(p.injuries_as_of)+'.')+'</p>';
     for(const s of ORDER){const x=p.stats[s];if(!x)continue;h+='<h3>'+cap(STAT[s])+': '+x.proj+' \u00b1'+x.sd+'</h3>'+(x.opp_shift||x.out_shift?'<p class="dim small" style="padding:0">Includes '+[x.opp_shift&&signed(x.opp_shift,2)+' for the opponent',x.out_shift&&signed(x.out_shift,2)+' for who is out and back'].filter(Boolean).join(' and ')+'.</p>':'')+'<div class="chips">'+x.lines.map(l=>'<span>over '+l.line+': <b>'+pct(l.p)+'</b></span>').join('')+'</div>'}}
   h+=note('Tested month by month from 2025-26 on. The odds landed within about 2 points of what happened in nearly every range. Players listed as out are counted for points, rebounds and assists; limited minutes and late lineup news are not.');
   if(Object.keys(d.projection).length)h+=more('Plain average of the last 20 games',table(['Stat','Average','\u00b1','Games'],STATS.filter(s=>d.projection[s]).map(s=>cells([cap(STAT[s]||{minutes:'minutes',stl:'steals',blk:'blocks',tov:'turnovers'}[s]),d.projection[s].mean,d.projection[s].std,d.projection[s].n])).join('')));
