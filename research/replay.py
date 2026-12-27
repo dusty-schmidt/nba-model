@@ -163,6 +163,8 @@ def own_method(con, first, keep, lg):
         P["B", t], refit["B refit", t] = P["A", t].copy(), P["A", t].copy()
         for month in sorted(m for m in set(months) if m >= teammates.WARM_UP):
             now, before = (months == month) & known, months < month
+            if not now.any():
+                continue
             live = service._booster().fit(np.hstack([X[t], actual[t]])[before], extra[before])
             P["B", t][now] = X[t][now, 0] + live.predict(wide[now])
             own = service._booster().fit(wide[before & known], extra[before & known])
