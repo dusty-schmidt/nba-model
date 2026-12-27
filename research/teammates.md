@@ -70,3 +70,138 @@ nobody was out. By the size of the absent player (28+, 10 to 15) and like or unl
 
 A and B reproduce `README.md`; cutting the store at a date leaves earlier rows unchanged; role likeness
 shuffled among teammates, 20 times with t and b frozen: D's gain over C should vanish.
+
+# Results (2026-12-27)
+
+Held out: 2025-26 (October 21 to April 12, 20,358 player-games, 164 dates) and 2026-27 (October 20 to December 26,
+8,050, 63 dates). A and B gave 2025-26's scores in `README.md` to the last digit. Every table: `teammates_results.txt`.
+
+**In short.** The owner is right about two things and half right about the third. Minutes matter, and counting them
+properly beats the live method on every stat. The live method gives bigs points they don't get when a lead guard sits.
+But handing the minutes to similar players adds only a little to handing them out by playing time,
+and bigs do play a bit more when a guard is out.
+
+## Overall
+
+Picked on 2024-25: W = 10 games, t = 2.0 (a mild preference: sharper was worse, and t = 0.5 to 1 was worse than
+no role at all). Brier, lower is better; gains over B with 95% intervals, * when they exclude zero:
+
+| stat | season | A | B | C | D | E | D over B | E over B | D over C |
+|---|---|---|---|---|---|---|---|---|---|
+| pts | 2025-26 | 0.21928 | 0.21711 | 0.21513 | 0.21513 | 0.21452 | +0.00198* [0.00116, 0.00277] | +0.00258* [0.00179, 0.00333] | 0.00000 [-0.00030, 0.00029] |
+| pts | 2026-27 | 0.21356 | 0.21169 | 0.20995 | 0.20923 | 0.20892 | +0.00247* [0.00148, 0.00348] | +0.00277* [0.00185, 0.00373] | +0.00072* [0.00023, 0.00121] |
+| reb | 2025-26 | 0.22169 | 0.22112 | 0.21976 | 0.21941 | 0.21911 | +0.00171* [0.00105, 0.00240] | +0.00201* [0.00136, 0.00270] | +0.00035* [0.00008, 0.00063] |
+| reb | 2026-27 | 0.21619 | 0.21479 | 0.21375 | 0.21359 | 0.21335 | +0.00120* [0.00023, 0.00211] | +0.00145* [0.00051, 0.00234] | +0.00016 [-0.00021, 0.00054] |
+| ast | 2025-26 | 0.21292 | 0.21201 | 0.21105 | 0.21061 | 0.21019 | +0.00140* [0.00063, 0.00216] | +0.00183* [0.00108, 0.00259] | +0.00043* [0.00017, 0.00069] |
+| ast | 2026-27 | 0.20694 | 0.20559 | 0.20504 | 0.20455 | 0.20456 | +0.00105* [0.00006, 0.00206] | +0.00104* [0.00019, 0.00199] | +0.00050* [0.00015, 0.00085] |
+| fg3m | 2025-26 | 0.18107 | 0.18107 | 0.18027 | 0.18022 | 0.18017 | +0.00085* [0.00053, 0.00120] | +0.00091* [0.00058, 0.00127] | +0.00005 [-0.00006, 0.00017] |
+| fg3m | 2026-27 | 0.17774 | 0.17774 | 0.17678 | 0.17657 | 0.17656 | +0.00118* [0.00074, 0.00163] | +0.00119* [0.00073, 0.00164] | +0.00021* [0.00005, 0.00036] |
+
+Mean absolute error:
+
+| stat | season | A | B | C | D | E | D over B | E over B |
+|---|---|---|---|---|---|---|---|---|
+| pts | 2025-26 | 4.942 | 4.893 | 4.875 | 4.876 | 4.862 | +0.017 [-0.002, 0.035] | +0.031* [0.013, 0.050] |
+| pts | 2026-27 | 4.886 | 4.830 | 4.807 | 4.798 | 4.788 | +0.032* [0.005, 0.064] | +0.043* [0.014, 0.077] |
+| reb | 2025-26 | 1.964 | 1.957 | 1.951 | 1.947 | 1.944 | +0.010* [0.004, 0.017] | +0.013* [0.007, 0.020] |
+| reb | 2026-27 | 1.914 | 1.897 | 1.896 | 1.893 | 1.890 | +0.003 [-0.006, 0.013] | +0.007 [-0.002, 0.016] |
+| ast | 2025-26 | 1.478 | 1.470 | 1.469 | 1.466 | 1.463 | +0.004 [-0.001, 0.009] | +0.007* [0.002, 0.013] |
+| ast | 2026-27 | 1.437 | 1.427 | 1.427 | 1.424 | 1.424 | +0.002 [-0.005, 0.011] | +0.003 [-0.004, 0.011] |
+| fg3m | 2025-26 | 0.982 | 0.982 | 0.979 | 0.979 | 0.979 | +0.003* [0.001, 0.004] | +0.003* [0.001, 0.005] |
+| fg3m | 2026-27 | 0.962 | 0.962 | 0.958 | 0.956 | 0.956 | +0.006* [0.003, 0.009] | +0.006* [0.003, 0.009] |
+| minutes | 2025-26 | 4.625 | 4.568 | 4.446 | 4.438 | as D | +0.130* [0.096, 0.164] | |
+| minutes | 2026-27 | 4.599 | 4.501 | 4.408 | 4.396 | as D | +0.106* [0.063, 0.145] | |
+
+(The app has no minutes projection: A and B there are its method given minutes as a target.)
+
+- **The rule.** D and E pass against B on all four stats; C on all but assists. Boosted: B's three figures plus D's pass on
+  pts, reb and ast; E boosted on pts, reb and fg3m, not assists.
+- **Role (D against C) passes on assists only.** On points, rebounds and threes one season of the two does not exclude zero, and
+  given to the boosters it passes on nothing. D over C is a tenth to a half of D over B, or nothing (pts 2025-26).
+- **Seeing no more absences than the live code does (15+ minutes only)**, D and E still pass on points and threes,
+  but not on rebounds or assists: there 2026-27 does not exclude zero. So part of the gain is from counting 10 to 15 minute players.
+- **A team's minutes.** On 2,233 nights when everyone who played has a projection they really add to 241.6. Last-20 averages
+  add to 242.4 give or take 27.9; with C 241.2 give or take 11.5, with D 240.8 and 11.6.
+
+## The owner's cases
+
+Players averaging 15+. Brier gain over B, 2025-26 / 2026-27, * excludes zero:
+
+| games | n | stat | C | D | E | D over C |
+|---|---|---|---|---|---|---|
+| 1. a 28+ teammate out | 8,840 / 3,270 | pts | +0.0019* / +0.0037* | +0.0017* / +0.0046* | +0.0025* / +0.0054* | -0.0003 / +0.0008* |
+| | | reb | +0.0018* / +0.0016* | +0.0021* / +0.0018* | +0.0024* / +0.0020* | +0.0004 / +0.0002 |
+| 2. only under-15s out | 1,989 / 733 | pts | +0.0006 / -0.0001 | +0.0004 / +0.0006 | +0.0009 / +0.0005 | -0.0001 / +0.0007 |
+| | | ast | -0.0012 / -0.0031* | -0.0008 / -0.0021 | -0.0004 / -0.0022 | +0.0004 / +0.0010* |
+| 3. bigs, 15+ guard out | 1,693 / 613 | pts | +0.0033* / +0.0023 | +0.0032* / +0.0016 | +0.0035* / +0.0022 | -0.0001 / -0.0007 |
+| | | reb | +0.0024* / +0.0010 | +0.0026* / +0.0002 | +0.0029* / +0.0013 | +0.0002 / -0.0009 |
+| 4. guards, 15+ guard out | 3,596 / 1,525 | pts | +0.0004 / +0.0036* | +0.0006 / +0.0054* | +0.0014 / +0.0054* | +0.0002 / +0.0019* |
+| | | ast | +0.0011 / +0.0019 | +0.0021* / +0.0034* | +0.0023* / +0.0037* | +0.0010* / +0.0015* |
+
+- Role helps where expected: guards' assists when a guard is out, more so with a 28+ guard out (D over C
+  +0.0015* / +0.0033*). It hurts guards' rebounds (D over C -0.0006* / -0.0004).
+- **On nights only small-minute players are out the formulas are no better, and by absolute error worse** (pts, D: -0.055* / -0.050;
+  ast -0.018* / -0.021*). They project too high there: with everyone back, a teammate loses more than one shared b takes
+  away. The boosted versions do not have this fault clearly (pts, B+D: +0.011 / -0.029, neither clear of zero).
+- **Players averaging 5 to 15** (4,898 / 1,536): the live method is hard to beat there. D's Brier for pts +0.0002 / +0.0039*; its minutes
+  are worse in 2025-26 (-0.10*) and no better in 2026-27 (+0.08). Boosted D's minutes +0.14* / +0.06.
+
+Added after the results (so not a test, a description): actual points less projected, both seasons, and what each method added:
+
+| games | n | no adjustment | live (B) | D | E |
+|---|---|---|---|---|---|
+| bigs, 28+ guard out, no 15+ big out | 1,088 | -0.15 [-0.44, 0.16] | **-0.51 [-0.82, -0.20], added 0.37** | -0.11 [-0.39, 0.19], added -0.03 | -0.44 [-0.73, -0.14], added 0.30 |
+| guards, 28+ guard out | 2,237 | +0.92 [0.60, 1.23] | +0.01 [-0.31, 0.33], added 0.91 | +0.20 [-0.10, 0.48], added 0.72 | +0.12 [-0.18, 0.40], added 0.80 |
+
+So for bigs' points the owner is right: with a lead guard out the live method adds 0.4 a game that does not come, and leaving them
+alone is about right. E shares the missing shots by own production, not role, and brings the same fault back.
+
+## What really happens when one player sits
+
+Nights with exactly one 10+ minute player newly out; change against own games with him, less the same on full-strength nights.
+Teammates averaging 15+:
+
+| who sits | teammates | n | minutes | pts | reb | ast |
+|---|---|---|---|---|---|---|
+| 28+ | most alike third | 489 | +3.6 [3.1, 4.1] | +2.4 [1.9, 2.9] | +0.45 | +0.65 |
+| 28+ | middle third | 462 | +2.1 [1.4, 2.7] | +1.5 [1.0, 2.0] | +0.43 | +0.25 |
+| 28+ | least alike third | 446 | +1.5 [0.9, 2.1] | +1.0 [0.5, 1.5] | +0.38 | +0.26 |
+| 10 to 15 | most alike third | 204 | +1.6 [0.9, 2.4] | +0.1 [-0.8, 0.9] | +0.60 | +0.28 |
+| 10 to 15 | middle third | 184 | +1.1 [0.3, 2.1] | +0.8 [-0.1, 1.6] | +0.10 | -0.12 |
+| 10 to 15 | least alike third | 177 | +1.5 [0.7, 2.2] | +0.8 [-0.1, 1.6] | +0.19 | +0.21 |
+| 28+ guard | guards | 193 | +3.2 [2.3, 4.2] | +1.7 [0.8, 2.6] | +0.09 | +0.62 |
+| 28+ guard | wings | 251 | +3.0 [2.2, 3.9] | +1.6 [0.8, 2.4] | +0.50 | +0.40 |
+| 28+ guard | bigs | 189 | +2.0 [1.2, 2.7] | +1.1 [0.4, 1.8] | +0.44 | +0.49 |
+| 28+ big | guards | 143 | +0.7 [-0.4, 1.9] | +0.7 [-0.3, 1.8] | +0.18 | +0.11 |
+| 28+ big | wings | 163 | +1.0 [0.1, 1.8] | +1.8 [0.8, 2.7] | +0.63 | +0.26 |
+| 28+ big | bigs | 74 | +3.8 [2.1, 5.5] | +2.6 [1.1, 4.0] | +0.64 | +0.27 |
+
+Bench players (5 to 15) gain most: +4.5 alike, +2.0 unlike, and bench bigs +7.6 when a 28+ big sits (n = 43). Big minutes go
+mostly by role when a big sits, much less so when a guard does: wings take nearly as much. Bigs do gain here, which
+does not contradict the lean above: that is measured against a projection that already reacts to
+recent minutes, on all nights, not only the first ones of a single absence.
+
+## Checks
+
+- Shuffled likeness, t and b frozen: every one of 20 shuffles is worse than D on all four stats and minutes, and their average is
+  below C (pts Brier -0.0007 against D's +0.0002). D's small gain over C comes from who is alike, not from handing out unevenly.
+- Store cut at February 1, 2026: 2,692 games before it, 0 changed.
+
+## What weakens this
+
+- **Out is hindsight.** Late scratches and coaches' choices count as known. The live list misses some, so real gains
+  will be smaller for every method. The NBA's old injury reports are still online (`README.md`): the honest next test.
+- Both seasons had been looked at in earlier work, though not for this question; 2026-27 is 63 dates.
+- Twenty-odd subset lines by five stats: some stars are luck. Only the overall rule was a test.
+- No positions are stored (the column is empty) and nothing in the code pulls them; whether the box scores already fetched carry
+  them was not checked. The role score calls Jokic a wing and Amen Thompson a big. Someone back from injury is given all his minutes at once.
+- Fixed by hand, not tuned: 10+ minutes to count, 40 minute cap, last 10 team games, 60 games for a role.
+
+## Rerun
+
+On a copy of the store, about 5 minutes on two cores:
+
+    mkdir -p /tmp/nba && sqlite3 "file:$HOME/lab/services/nba-model/data/nba.db?mode=ro" ".backup /tmp/nba/nba.db"
+    export DATA_DIR=/tmp/nba OMP_NUM_THREADS=2
+    nice -n 19 taskset -c 0,1 uv run python -m research.teammates /tmp/nba/steps base tune leak figures boost score direct lean
+    nice -n 19 taskset -c 0,1 uv run python -m research.teammates_example CLE 201935 1641854
