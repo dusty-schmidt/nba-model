@@ -76,10 +76,10 @@ shuffled among teammates, 20 times with t and b frozen: D's gain over C should v
 Held out: 2025-26 (October 21 to April 12, 20,358 player-games, 164 dates) and 2026-27 (October 20 to December 26,
 8,050, 63 dates). A and B gave 2025-26's scores in `README.md` to the last digit. Every table: `teammates_results.txt`.
 
-**In short.** The owner is right about two things and half right about the third. Minutes matter, and counting them
-properly beats the live method on every stat. The live method gives bigs points they don't get when a lead guard sits.
-But handing the minutes to similar players adds only a little to handing them out by playing time,
-and bigs do play a bit more when a guard is out.
+**In short.** The owner is right that minutes matter: counting them properly beats the live method on every stat. He is
+right that a guard's minutes go first to guards: a big gets about 1 more, a guard about 3. But a big is not untouched, and
+handing the minutes to similar players improves the projections only a little over handing them out by playing time (reliably
+for assists only). The live method seems to give bigs too many points when a lead guard sits; that is a lean, not proven.
 
 ## Overall
 
@@ -153,8 +153,10 @@ Added after the results (so not a test, a description): actual points less proje
 | bigs, 28+ guard out, no 15+ big out | 1,088 | -0.15 [-0.44, 0.16] | **-0.51 [-0.82, -0.20], added 0.37** | -0.11 [-0.39, 0.19], added -0.03 | -0.44 [-0.73, -0.14], added 0.30 |
 | guards, 28+ guard out | 2,237 | +0.92 [0.60, 1.23] | +0.01 [-0.31, 0.33], added 0.91 | +0.20 [-0.10, 0.48], added 0.72 | +0.12 [-0.18, 0.40], added 0.80 |
 
-So for bigs' points the owner is right: with a lead guard out the live method adds 0.4 a game that does not come, and leaving them
-alone is about right. E shares the missing shots by own production, not role, and brings the same fault back.
+With NBA.com's listed positions instead of the role score (step `positions`), bigs with a 28+ guard out (973 games): no adjustment
++0.15 [-0.23, 0.55]; live -0.36 [-0.74, 0.04], added 0.51; D -0.01 [-0.39, 0.37], added 0.16; E -0.32 [-0.70, 0.05]. The same
+direction, but the live method's miss no longer excludes zero. So: likely, not proven, that it gives bigs about half a point too many.
+E shares the missing shots by own production, not role, and brings the same lean back.
 
 ## What really happens when one player sits
 
@@ -176,10 +178,23 @@ Teammates averaging 15+:
 | 28+ big | wings | 163 | +1.0 [0.1, 1.8] | +1.8 [0.8, 2.7] | +0.63 | +0.26 |
 | 28+ big | bigs | 74 | +3.8 [2.1, 5.5] | +2.6 [1.1, 4.0] | +0.64 | +0.27 |
 
-Bench players (5 to 15) gain most: +4.5 alike, +2.0 unlike, and bench bigs +7.6 when a 28+ big sits (n = 43). Big minutes go
-mostly by role when a big sits, much less so when a guard does: wings take nearly as much. Bigs do gain here, which
-does not contradict the lean above: that is measured against a projection that already reacts to
-recent minutes, on all nights, not only the first ones of a single absence.
+The role score calls 47 of 158 listed guards wings, so here are the same nights by listed position (added after the results):
+
+| who sits | teammates | n | minutes | pts | reb | ast |
+|---|---|---|---|---|---|---|
+| 28+ guard | guards | 342 | +2.9 [2.2, 3.7] | +2.0 [1.5, 2.6] | +0.26 | +0.63 |
+| 28+ guard | wings | 198 | +2.2 [1.3, 3.1] | +0.8 [0.0, 1.6] | +0.41 | +0.32 |
+| 28+ guard | bigs | 162 | +1.1 [0.4, 1.8] | +1.0 [0.2, 1.8] | +0.27 | +0.44 |
+| 28+ big | guards | 200 | +0.3 [-0.6, 1.2] | +0.9 [0.1, 1.8] | +0.31 | +0.16 |
+| 28+ big | wings | 88 | +2.7 [1.6, 3.8] | +2.4 [1.2, 3.6] | +0.53 | +0.41 |
+| 28+ big | bigs | 41 | +4.3 [2.5, 6.2] | +3.5 [1.6, 5.4] | +1.38 | +0.13 |
+| 10 to 15 guard | guards | 112 | +1.0 [0.2, 1.9] | -0.2 [-1.2, 0.8] | +0.34 | -0.10 |
+| 10 to 15 guard | bigs | 51 | +2.2 [1.1, 3.3] | +0.4 [-1.0, 2.0] | +0.42 | +0.34 |
+
+Players averaging 5 to 15 gain most: +4.5 alike, +2.0 unlike; by listed position +5.0 for bench guards when a 28+ guard sits (n = 98),
++8.0 for bench bigs when a 28+ big does (n = 39). When a 10 to 15 minute player sits, role shows no pattern and points barely move.
+Bigs gain points here and yet the live method overshoots: this is against ordinary nights, the lean above
+against a projection that already follows recent minutes, on every night a guard is out and not just clean single absences.
 
 ## Checks
 
@@ -193,8 +208,10 @@ recent minutes, on all nights, not only the first ones of a single absence.
   will be smaller for every method. The NBA's old injury reports are still online (`README.md`): the honest next test.
 - Both seasons had been looked at in earlier work, though not for this question; 2026-27 is 63 dates.
 - Twenty-odd subset lines by five stats: some stars are luck. Only the overall rule was a test.
-- No positions are stored (the column is empty) and nothing in the code pulls them; whether the box scores already fetched carry
-  them was not checked. The role score calls Jokic a wing and Amen Thompson a big. Someone back from injury is given all his minutes at once.
+- D was built on the role score as planned, not on positions. A free source is already on disk: the saved NBA.com defence files
+  (`raw/defend_<season>_Overall.json`) list one for 686 players of 2024-25 and 2025-26, not this season's rookies. Of 158 listed
+  guards (G) the score calls 106 guards; of 61 centers (C or C-F) 56 bigs; plain forwards land in all three. D with real positions is untested.
+- Someone back from injury is given all his minutes at once.
 - Fixed by hand, not tuned: 10+ minutes to count, 40 minute cap, last 10 team games, 60 games for a role.
 
 ## Rerun
@@ -202,6 +219,7 @@ recent minutes, on all nights, not only the first ones of a single absence.
 On a copy of the store, about 5 minutes on two cores:
 
     mkdir -p /tmp/nba && sqlite3 "file:$HOME/lab/services/nba-model/data/nba.db?mode=ro" ".backup /tmp/nba/nba.db"
+    mkdir -p /tmp/nba/raw && cp ~/lab/services/nba-model/data/raw/defend_202?_Overall.json /tmp/nba/raw/
     export DATA_DIR=/tmp/nba OMP_NUM_THREADS=2
-    nice -n 19 taskset -c 0,1 uv run python -m research.teammates /tmp/nba/steps base tune leak figures boost score direct lean
+    nice -n 19 taskset -c 0,1 uv run python -m research.teammates /tmp/nba/steps base tune leak figures boost score direct lean positions
     nice -n 19 taskset -c 0,1 uv run python -m research.teammates_example CLE 201935 1641854

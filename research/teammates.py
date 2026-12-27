@@ -11,6 +11,7 @@ Usage: DATA_DIR=<a copy> python -m research.teammates <folder to keep the steps 
   score    the tables against B, by season and subset
   direct   what really happened to teammates' minutes and stats
   lean     (added after the results) which way points miss when someone sits
+  positions  (added after the results) direct and lean with NBA.com's listed positions
   leak     cut the store at a date: earlier rows must not change
 """
 import bisect
@@ -26,6 +27,7 @@ import numpy as np
 from scipy.stats import nbinom
 
 from app import store
+from app.config import settings
 from app.projections import absences, service
 from app.projections.opponent import games, walk
 from research.opptest import interval
@@ -646,10 +648,10 @@ def direct(con, keep):
                     table_of(f"{his} out, {mine}s", lambda r: r[3] == his and r[2] == mine, size, group)
 
 
-def lean(con, keep):
+def lean(con, keep, F=None):
     """Added after the results: do points come in over or under the projection when someone sits?"""
-    table, X, Y, *_, F, P, bs, main_, bench = everything(keep)
-    day = table["day"]
+    table, X, Y, _, own, P, _, main_, bench = everything(keep)
+    F, day = F or own, table["day"]
     print("points, 15+ minute players: actual less projected, and what the version added to A")
     for name, chosen in subsets(F).items():
         for season, low, high in (*SEASONS, ("both", SEASONS[0][1], SEASONS[1][2])):
@@ -660,6 +662,30 @@ def lean(con, keep):
                 l, h = interval(day[rows], miss)
                 cells.append(f"{v} {miss.mean():+.2f} [{l:+.2f}, {h:+.2f}] added {(P[v, 'pts'] - P['A', 'pts'])[rows].mean():+.2f}")
             print(f"  {name:30} {season:8} n={len(rows):5} | " + " | ".join(cells))
+
+
+def listed_positions():
+    """{player: guard, wing or big} from NBA.com's list in the pull cache (2024-25 and 2025-26 players)."""
+    found = {}
+    for path in sorted((settings.data_dir / "raw").glob("defend_*_Overall.json")):
+        for sheet in json.loads(path.read_text())["resultSets"]:
+            where, who = (next(n for n, h in enumerate(sheet["headers"]) if h.endswith(e)) for e in ("POSITION", "PERSON_ID"))
+            for row in sheet["rowSet"]:
+                word = row[where] or ""
+                found[int(row[who])] = "guard" if word[:1] == "G" else "big" if "C" in word else "wing" if word else "?"
+    return found
+
+
+def positions(con, keep):
+    """Added after the results: `direct` and `lean` again with listed positions in place of the role score."""
+    listed, F = listed_positions(), load(keep, "figures")
+    League.kind = lambda self, pid, day: listed.get(pid, "?")
+    who = load(keep, "base")[0]["pid"]
+    for a, pid in zip(F["about"], who.tolist()):
+        a["kind"] = listed.get(pid, "?")
+        a["out"] = [(j, m, five, listed.get(j, "?")) for j, m, five, _ in a["out"]]
+    direct(con, keep)
+    lean(con, keep, F)
 
 
 def leak(con, keep):
@@ -677,7 +703,7 @@ def leak(con, keep):
 
 
 STEPS = {"base": base, "tune": tune, "figures": all_figures, "boost": boost, "score": score,
-         "direct": direct, "lean": lean, "leak": leak}
+         "direct": direct, "lean": lean, "positions": positions, "leak": leak}
 
 if __name__ == "__main__":
     folder = Path(sys.argv[1])
