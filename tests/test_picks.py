@@ -119,5 +119,5 @@ def test_nothing_coming_up(client):
 
 def test_the_page_is_served_beside_the_old_one(client):
     page = client.get("/picks")
-    assert page.status_code == 200 and 'href="/"' in page.text
+    assert page.status_code == 200 and 'href="/admin"' in page.text
     assert "NBA Model Lab" in client.get("/").text

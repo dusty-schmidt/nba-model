@@ -101,10 +101,10 @@ def _versus(con, rows, season):
                            "counted": r["stat"] in projections.OPPONENT_K}
 
 
-def update(con):
-    """What "Update all lines" will cost: it covers the soonest night with games still to start. The page
-    multiplies, so the cost drops as games start."""
-    night, now = next(iter(feed.nights(con)), None), feed.stamp(feed.now())
+def update(con, night=None):
+    """What "Update all lines" will cost for a night, by default the soonest with games still to start. The
+    page multiplies, so the cost drops as games start."""
+    night, now = night or next(iter(feed.nights(con)), None), feed.stamp(feed.now())
     tips = sorted(c for (c,) in con.execute("select commence from prop_events where commence > ?", (now,))
                   if feed.game_date(c) == night)
     last = con.execute("select max(fetched_at) from prop_fetches where credits_left is not null").fetchone()[0]

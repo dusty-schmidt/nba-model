@@ -1,12 +1,14 @@
 """The service: one FastAPI app, a health check, each feature's routes, and the dashboard page."""
 import logging
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 
+from app.admin.router import router as admin_router
 from app.archetypes.router import router as archetypes_router
 from app.bets.router import router as bets_router
 from app.config import settings
@@ -24,10 +26,12 @@ log = logging.getLogger(__name__)
 
 PAGE = Path(__file__).parent / "static" / "index.html"
 PICKS = PAGE.with_name("picks.html")
+ADMIN = PAGE.with_name("admin.html")
 
 app = FastAPI(title=settings.app_name)
 app.include_router(players_router)
 app.include_router(picks_router)
+app.include_router(admin_router)
 app.include_router(table_router)
 app.include_router(projections_router)
 app.include_router(hits_router)
@@ -64,6 +68,19 @@ def page():
 def picks_page():
     """The daily page: upcoming lines and the model's picks. Everything else is on the dashboard."""
     return FileResponse(PICKS)
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page():
+    """Everything behind the picks: results, lines and credits, games, players and the model."""
+    return FileResponse(ADMIN)
+
+
+@app.get("/shared.{kind}", include_in_schema=False)
+def shared(kind: Literal["css", "js"]):
+    """The look and the update button that /picks and /admin have in common. Always asked for again, so a
+    release never leaves a phone with a new page and old code."""
+    return FileResponse(PAGE.with_name(f"shared.{kind}"), headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health")
