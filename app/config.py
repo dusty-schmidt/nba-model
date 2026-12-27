@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     data_dir: Path = ROOT / "data"
     # The Odds API key, for the Best bets lines (live: from ~/lab/secrets/odds-api.env). Empty: no lines.
     odds_api_key: str = ""
+    # Which lines are saved just before each game: off, all, value, mixed or budget (app/bets/closing.py),
+    # and for budget, the most credits a night. No automatic save goes below the floor: it is for the owner's taps.
+    closing_lines: str = "mixed"
+    closing_daily: int = 12
+    credits_floor: int = 60
     # The Chromium the NBA.com pulls drive. Only some builds pass Akamai (see app/ingest/nba_official.py);
     # empty uses Playwright's own (`uv run --group ingest playwright install chromium`).
     chrome_path: str = ""

@@ -118,6 +118,19 @@ CREATE TABLE IF NOT EXISTS held_players (
     espn_id INTEGER NOT NULL,
     PRIMARY KEY (game_id, espn_id)
 );
+-- The copy of a game's lines that counts as the closing one (closed_at is its fetched_at), and the tries to get it.
+CREATE TABLE IF NOT EXISTS prop_closing (
+    event_id TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    night TEXT NOT NULL,
+    expected TEXT,
+    closed_at TEXT,
+    paid INTEGER NOT NULL DEFAULT 0,
+    tries INTEGER NOT NULL DEFAULT 0,
+    tried_at TEXT,
+    left_before INTEGER,
+    PRIMARY KEY (event_id, stat)
+);
 -- Spreads (the home team's) and totals from ESPN: a row each time a game's line changed.
 CREATE TABLE IF NOT EXISTS game_lines (
     night TEXT NOT NULL,

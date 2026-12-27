@@ -89,6 +89,7 @@ def test_only_value_picks_are_bets_but_every_line_tests_the_odds(league, client,
 
 
 def test_players_added_after_the_first_lines_are_picked_up_before_tip_off(league, slate, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(watch.settings, "closing_lines", "off")  # the watcher then takes the last copy
     player(league, 14, "Late Man", "NYK", "LAC", game_id=600)
     slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))
     watch.run(league)

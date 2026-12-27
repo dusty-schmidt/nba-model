@@ -119,7 +119,8 @@ always the under. They show whether unders really do better, and whether the mod
   are usually worse than the first ones, and keeps the bet if the line moves back. Only lines saved before the
   game began count. Tap it for the split by stat and by side.
 - A pick with no later line saved can never qualify; the card says how many. Rebounds and assists get a later line
-  by themselves just before tip-off. Points and threes only do if you tap **update all lines** at least twice.
+  by themselves just before tip-off. So do points and threes, if you tapped **update all lines** earlier and the
+  model found value.
 
 ## Browse the table
 
@@ -160,7 +161,8 @@ feed.
 
 | When | What |
 |---|---|
-| Every 10 minutes | Looks for new rebound and assist lines; saves them when they go up, and again just before tip-off |
+| Every 10 minutes | Looks for new rebound and assist lines; saves them when they go up |
+| 5 to 7 minutes before each game | Saves the closing lines: rebounds and assists, plus points and threes if the model has a value pick on them (see Credits) |
 | Every 10 minutes | Saves each game's spread and total from ESPN if they changed, for the next two days |
 | Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
 | 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
@@ -170,10 +172,24 @@ feed.
 ## Credits
 
 The free odds plan gives 500 credits a month. One credit is one game's lines for one stat, and asking
-for lines that aren't up yet is free. The automatic saves use up to 4 per game (two stats, twice), or
-about 28 on a 7-game night, so they can't cover every night of a month. They stop at 100 so there are
-some left for you. **Update all lines** uses up to 4 per game, so 28 on a 7-game night; with fewer left than it
+for lines that aren't up yet is free. The credits come back on the first of the month. The automatic saves use
+about 4 per game (rebounds and assists when they go up, and again as closing lines), and up to 2 more if you
+tapped for points and threes. That is about 30 on a 7-game night, so they can't cover every night of a month.
+First lines stop at 110 credits and closing lines at 60, so there are some left for you. **Update all lines** uses up to 4 per game, so 28 on a 7-game night; with fewer left than it
 needs it spends nothing and says so. A second tap within a minute is free, and does nothing.
+
+**Closing lines** are saved once a game, 5 to 7 minutes before it really starts. The start comes from the odds
+feed, which follows delays: games usually begin 10 to 19 minutes after the time on the schedule. If you tapped
+**update all lines** in the last 5 minutes, that copy counts and nothing is spent. What gets saved is
+`closing_lines` in `app/config.py`:
+
+| Setting | Saves | Credits a game |
+|---|---|---|
+| `mixed` (now) | Rebounds and assists always; points and threes with a value pick | 2 to 4 |
+| `all` | All four stats | 4 |
+| `value` | Only stats with a value pick | about 2, up to 4 |
+| `budget` | The biggest value picks, up to `closing_daily` credits a night | up to the limit |
+| `off` | Rebounds and assists, within 20 minutes of the start | 2 |
 
 ## What it doesn't know
 
@@ -207,7 +223,7 @@ journalctl --user -u nba-model-watch -u nba-model-pull -u nba-model-deploy -n 40
 To stop the automatic line saving, and its credits (`enable` instead of `disable` turns it back on):
 
 ```bash
-systemctl --user disable --now nba-model-watch.timer
+systemctl --user disable --now nba-model-watch.timer nba-model-closing.timer
 ```
 
 More on the service (rolling back, the data, installing it again): `~/lab/services/nba-model/README.md`.

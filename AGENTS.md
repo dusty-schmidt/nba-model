@@ -78,7 +78,9 @@ or removing a feature touches one place.
 - `app/bets/`: DraftKings lines from The Odds API (`feed.py`, key in `ODDS_API_KEY`), ranked by value
   (`/api/bets?stat=&night=`; `POST /api/bets/refresh` updates every stat and the game lines for
   a night, and spends credits). Every fetch is kept in `prop_lines`.
-  `watch.py`, run every 10 minutes by the lab's timer, saves first lines and a copy before tip-off,
+  `closing.py`, run every 2 minutes by the lab's timer, saves the closing lines 5 to 7 minutes before the feed's
+  current start time; `closing_lines` in `app/config.py` chooses which, and `prop_closing` says which copy it is.
+  `watch.py`, run every 10 minutes by the lab's timer, saves first lines,
   then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
   a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
   `prop_picks` holds what the model said about each player's first line (late additions from the copy before

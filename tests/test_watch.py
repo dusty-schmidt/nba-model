@@ -55,6 +55,7 @@ def test_a_stat_that_opens_later_is_still_caught(league, slate):
 
 
 def test_a_second_copy_near_tip_off_shows_which_way_the_line_went(league, slate, monkeypatch):
+    monkeypatch.setattr(watch.settings, "closing_lines", "off")  # the watcher then takes the last copy
     slate.odds["e2"] = both(("Luka Doncic", 10.5, -110, -110))  # he averages 8: the model says under
     watch.run(league)
     service.keep_all()
@@ -83,7 +84,7 @@ def test_which_way_a_line_moved(side, line, price, now_line, now_price, way):
     assert service.direction(side, line, price, now_line, now_price) == way
 
 
-@pytest.mark.parametrize("left, requests", [(500, 1), (watch.KEEP + 1, 0)])
+@pytest.mark.parametrize("left, requests", [(500, 1), (watch.settings.credits_floor + 1, 0)])
 def test_it_leaves_credits_for_the_owner(league, slate, monkeypatch, left, requests):
     slate.left = str(left)
     slate.odds["e2"] = both(("Luka Doncic", 9.5, -110, -110))

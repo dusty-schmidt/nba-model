@@ -1,4 +1,5 @@
-"""Save DraftKings' lines when they first go up, and again just before tip-off.
+"""Save DraftKings' lines when they first go up. The copy just before tip-off is closing.py's, unless
+that is off: then one is taken here, within 20 minutes of the start.
 
 Run every 10 minutes by a timer (~/lab/services/nba-model). Asking for lines that are not up yet is
 free, so it asks until they are. What the model said about each first line is kept too, so Best bets
@@ -20,8 +21,7 @@ from app.gamelines import service as gamelines
 STATS = ("reb", "ast")
 AHEAD = timedelta(hours=48)
 BEFORE_TIP = timedelta(minutes=20)  # two runs fit in it, in case one fails
-KEEP = 100  # credits left for the owner's own taps; first lines stop a bit sooner,
-KEEP_FOR_LAST = 50  # so that games already saved once can still get their second copy
+KEEP_FOR_LAST = 50  # first lines stop this far above the floor, so games saved once can still get a second copy
 DASHBOARD = "http://localhost:8000/api/bets/keep"
 
 
@@ -33,15 +33,16 @@ def _due(con, game):
     newest = dict(con.execute("select stat, max(fetched_at) from prop_lines where event_id=? "
                               "group by 1", (game["id"],)))
     late = feed.stamp(tip - BEFORE_TIP)
+    last = settings.closing_lines == "off" and late <= feed.stamp(feed.now())
     return ([s for s in STATS if s not in newest],
-            [s for s in STATS if s in newest and newest[s] < late <= feed.stamp(feed.now())])
+            [s for s in STATS if last and s in newest and newest[s] < late])
 
 
 def run(con):
     games, left = feed.events(con)
     for game in games:
         first, last = _due(con, game)
-        for stats, kind, keep in ((first, "first", KEEP + KEEP_FOR_LAST), (last, "last", KEEP)):
+        for stats, kind, keep in ((first, "first", settings.credits_floor + KEEP_FOR_LAST), (last, "last", settings.credits_floor)):
             if not stats or (left is not None and left - len(stats) < keep):
                 continue
             had = feed.save(con, game, stats, kind)
