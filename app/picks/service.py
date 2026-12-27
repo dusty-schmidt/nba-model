@@ -2,7 +2,7 @@
 
 The projections, chances and the choice of side all come from app/bets; this adds the other side of
 each line, how often each side has won lately, the lines the model won't rate, and, as background, how
-players like this one do against the opponent (app/matchups). It only reads.
+the opponent allows players like this one (app/matchups). It only reads.
 """
 from app import names, store
 from app.archetypes import service as archetypes
@@ -79,7 +79,7 @@ def _night(con, stat, night, abbrev, people):
 
 
 def _versus(con, rows, season):
-    """Give each rated row what players of the same archetype do against the opponent. A player without one
+    """Give each rated row what the opponent allows players of the same archetype. A player without one
     (they are fitted on 2024-25, so newer players have none) gets everyone's numbers, and "group" is None."""
     kinds, names_ = dict(con.execute("select espn_id, arch from player_archetypes")), {}
     if kinds:
@@ -87,12 +87,14 @@ def _versus(con, rows, season):
             names_ = archetypes.plurals()
         except OSError:  # no archetypes_2025.json beside the store
             pass
+    teams = dict(con.execute("select abbrev, name from teams"))
     games = {night: matchups.faced(con, season, night) for night in {r["night"] for r in rows}}
     for r in rows:
         r["versus"] = None
         if r["team"]:
             arch, opp = kinds.get(r["pid"]), r["home"] if r["team"] == r["away"] else r["away"]
             r["versus"] = {**matchups.versus(games[r["night"]], r["stat"], opp, arch, r["pid"]),
+                           "place": matchups.place(teams[opp]),
                            "group": None if arch is None else names_.get(arch, "similar players"),
                            "counted": r["stat"] in projections.OPPONENT_K}
 

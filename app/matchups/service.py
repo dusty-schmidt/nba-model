@@ -18,6 +18,7 @@ MIN_OTHER_GAMES = 5
 # versus(): fewer games or players than ENOUGH gives no number; fewer than PLENTY is called a small sample.
 ENOUGH = (8, 5)
 PLENTY = (20, 10)
+SKEW = 0.05
 
 
 def today():
@@ -99,23 +100,31 @@ def faced(con, season, before):
         (season, MIN_MINUTES, before))]
 
 
+def place(name):
+    """How to say a team: its city, or its nickname for the two that share one."""
+    city = name.removesuffix(" Trail Blazers") if "Trail" in name else name.rsplit(" ", 1)[0]
+    return "the " + name.split()[-1] if city in ("LA", "Los Angeles") else city
+
+
 def versus(games, stat, opp, arch, skip):
-    """What players of one archetype (everyone, for None) did against a team, per 36 minutes and per
-    game, beside what the same players do against everyone else. `games` is faced()'s; `skip` is the
-    player being looked at. "usual" gives each player their own rate for the minutes they played in those
-    games, so neither who faced the team nor how long they played moves it. "chance": the gap is
-    within two standard errors, so luck alone could explain it."""
+    """What a team allows players of one archetype (everyone, for None) per 36 minutes, beside that
+    archetype's league average: total stat over total minutes for both. `games` is faced()'s.
+
+    Both sides leave out the player being looked at (`skip`) and anyone with under MIN_OTHER_GAMES games
+    against other teams. The league average includes the games against this team. "chance": the gap is
+    within two standard errors, so luck alone could explain it.
+
+    A team may have met better or worse players than the archetype's average. "faced" is what the ones it
+    met do against everyone else, for the minutes they played here; it is given only when that matters: off
+    the league average by SKEW of it or more, and by at least half the gap shown."""
     other = collections.defaultdict(lambda: [0.0, 0.0, 0])  # against everyone else: total, minutes, games
-    against = []
-    for g in games:
-        if g["pid"] == skip or g[stat] is None or (arch is not None and g["arch"] != arch):
-            continue
-        if g["opp"] == opp:
-            against.append(g)
-        else:
+    group = [g for g in games if g["pid"] != skip and g[stat] is not None and (arch is None or g["arch"] == arch)]
+    for g in group:
+        if g["opp"] != opp:
             t = other[g["pid"]]
             t[0], t[1], t[2] = t[0] + g[stat], t[1] + g["mins"], t[2] + 1
-    against = [g for g in against if other[g["pid"]][2] >= MIN_OTHER_GAMES]
+    group = [g for g in group if other[g["pid"]][2] >= MIN_OTHER_GAMES]
+    against = [g for g in group if g["opp"] == opp]
     played = collections.Counter()
     for g in against:
         played[g["name"]] += other[g["pid"]][1] + g["mins"]
@@ -124,15 +133,18 @@ def versus(games, stat, opp, arch, skip):
            "enough": n >= ENOUGH[0] and people >= ENOUGH[1], "small": n < PLENTY[0] or people < PLENTY[1]}
     if not out["enough"]:
         return out
-    rate = {g["pid"]: other[g["pid"]][0] / other[g["pid"]][1] for g in against}
-    each = {g["pid"]: other[g["pid"]][0] / other[g["pid"]][2] for g in against}
-    mins, gaps = sum(g["mins"] for g in against), [g[stat] - rate[g["pid"]] * g["mins"] for g in against]
+
+    def per36(rows):
+        return 36 * sum(g[stat] for g in rows) / sum(g["mins"] for g in rows)
+
+    league, allowed = per36(group), per36(against)
+    faced_ = 36 * sum(other[g["pid"]][0] / other[g["pid"]][1] * g["mins"] for g in against) / sum(g["mins"] for g in against)
+    gaps = [g[stat] - league / 36 * g["mins"] for g in against]
     mean = sum(gaps) / n
     error = (sum((x - mean) ** 2 for x in gaps) / (n - 1) / n) ** 0.5
-    return {**out, "per36": round(36 * sum(g[stat] for g in against) / mins, 1),
-            "usual36": round(36 * sum(rate[g["pid"]] * g["mins"] for g in against) / mins, 1),
-            "each": round(sum(g[stat] for g in against) / n, 1),
-            "usual_each": round(sum(each[g["pid"]] for g in against) / n, 1), "chance": abs(mean) <= 2 * error}
+    skew = abs(faced_ - league)
+    return {**out, "league": round(league, 1), "allowed": round(allowed, 1), "chance": abs(mean) <= 2 * error,
+            "faced": round(faced_, 1) if skew >= SKEW * league and skew >= abs(allowed - league) / 2 else None}
 
 
 def card(pid, stat, opp=None):

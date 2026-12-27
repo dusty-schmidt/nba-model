@@ -103,7 +103,7 @@ or removing a feature touches one place.
 - `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
 - `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
   (which decides the picks), with the other side of each line and hit counts for the season, last 10 and last 5.
-  `matchups.versus` adds what the player's archetype does against the opponent, for show only.
+  `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
   It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
 - `app/static/index.html`: the full dashboard (`/`), one file, no build step. Until there is an admin panel it is the

@@ -1,4 +1,4 @@
-"""How a player's archetype does against a team, beside what the same players usually do."""
+"""What a team allows a player's archetype, beside that archetype's league average."""
 import pytest
 
 from app.archetypes import service as archetypes
@@ -15,36 +15,50 @@ def group(players=5, against=(6, 6), usual=(3,) * 5):
     return [g for pid in range(players) for g in games(pid, "BKN", *against) + games(pid, "BOS", *usual)]
 
 
-def test_each_player_is_set_beside_their_own_rate_against_others():
+def test_what_the_team_allows_beside_the_league_average():
     found = service.versus(group(), "ast", "BKN", 3, skip=99)
-    assert (found["per36"], found["usual36"], found["each"], found["usual_each"]) == (7.2, 3.6, 6.0, 3.0)
+    # 10 games of 6 and 25 of 3, all 30 minutes: 7.2 per 36 allowed, 135 / 1050 * 36 across the league.
+    assert (found["allowed"], found["league"], found["faced"]) == (7.2, 4.6, None)
     assert (found["games"], found["players"], found["small"]) == (10, 5, True)
 
 
-def test_a_star_facing_the_team_does_not_make_it_look_soft():
-    star = games(7, "BKN", 15, 15) + games(7, "BOS", *[15] * 5)
-    found = service.versus(group(against=(3, 3)) + star, "ast", "BKN", 3, skip=99)
-    assert found["per36"] == found["usual36"] and found["chance"]
-
-
-def test_usual_is_for_the_minutes_played_there():
+def test_both_rates_are_total_stat_over_total_minutes():
     rows = [g for pid in range(8) for g in games(pid, "BKN", 2, mins=12.0) + games(pid, "BOS", *[6] * 5, mins=36.0)]
     found = service.versus(rows, "ast", "BKN", 3, skip=99)
-    assert (found["per36"], found["usual36"], found["each"], found["usual_each"]) == (6.0, 6.0, 2.0, 6.0)
+    assert (found["allowed"], found["league"], found["chance"]) == (6.0, 6.0, True)
 
 
-def test_the_player_other_types_and_barely_seen_players_are_left_out():
+def test_the_note_on_who_was_faced_comes_only_when_it_matters():
+    met = [g for pid in range(8) for g in games(pid, "BKN", 9) + games(pid, "BOS", *[9] * 6)]
+    rest = [g for pid in range(20, 28) for g in games(pid, "BOS", *[3] * 7)]
+    found = service.versus(met + rest, "ast", "BKN", 3, skip=99)
+    assert (found["allowed"], found["league"], found["faced"]) == (10.8, 7.2, 10.8)  # all of the gap is who came
+    # The same usual players, but the team gives up far more: who came is a small part of it.
+    soft = [{**g, "ast": 25} if g["opp"] == "BKN" else g for g in met]
+    assert service.versus(soft + rest, "ast", "BKN", 3, skip=99)["faced"] is None
+    # Under 5% off the league average is not worth a line, even with no gap at all.
+    near = [{**g, "ast": 3.1} for g in met]
+    assert service.versus(near + rest, "ast", "BKN", 3, skip=99)["faced"] is None
+
+
+def test_the_player_other_types_and_barely_seen_players_are_left_out_of_both():
     extra = (games(50, "BKN", 40) + games(50, "BOS", *[1] * 9) + games(51, "BKN", 40, arch=4)
              + games(51, "BOS", *[1] * 9, arch=4) + games(52, "BKN", 40) + games(52, "BOS", *[1] * 4))
     assert service.versus(group() + extra, "ast", "BKN", 3, 50) == service.versus(group(), "ast", "BKN", 3, 50)
     assert service.versus(group() + extra, "ast", "BKN", None, 50)["games"] == 11  # everyone: adds 51
 
 
+def test_teams_are_said_by_city_except_in_los_angeles():
+    assert [service.place(n) for n in ("Brooklyn Nets", "Portland Trail Blazers", "Oklahoma City Thunder",
+                                       "Los Angeles Lakers", "LA Clippers")] == \
+        ["Brooklyn", "Portland", "Oklahoma City", "the Lakers", "the Clippers"]
+
+
 @pytest.mark.parametrize("players, against, enough, small", [
     (4, (6, 6, 6), False, True), (7, (6,), False, True), (8, (6,), True, True), (10, (6, 6), True, False)])
 def test_too_few_games_or_players_gives_no_number(players, against, enough, small):
     found = service.versus(group(players, against), "ast", "BKN", 3, skip=99)
-    assert (found["enough"], found["small"], "per36" in found) == (enough, small, enough)
+    assert (found["enough"], found["small"], "allowed" in found) == (enough, small, enough)
 
 
 def test_a_gap_luck_could_explain_says_so():
@@ -78,7 +92,8 @@ def test_the_page_gets_it_and_the_pick_does_not_change(league, client, web, monk
     rows = {r["name"]: r for r in client.get("/api/picks").json()["rows"]}
     assert rows["Never Heard"]["versus"] is None
     versus = rows["Luka Dončić"]["versus"]
-    assert (versus["opp"], versus["group"], versus["enough"], versus["counted"]) == ("LAC", None, False, True)
+    assert (versus["opp"], versus["group"], versus["enough"], versus["counted"], versus["place"]) == \
+        ("LAC", None, False, True, "the Clippers")
     league.execute("insert into player_archetypes values (11, 3, 2025, 2000)")
     league.commit()
     rows = {r["name"]: r for r in client.get("/api/picks").json()["rows"]}

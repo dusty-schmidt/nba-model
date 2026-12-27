@@ -31,12 +31,13 @@ everything else.
 - Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
 - A yellow **⚠** counts the warnings on a pick. Tap the player to read them, with the model's chance, who is out, when
   the line was saved and the last 10 results.
-- An opened player also shows how the opponent does against similar players: "Primary scorers against BKN", per 36 minutes
-  and per game, beside what those same players usually do against everyone else. It covers this season's games of 10
-  minutes or more before this one, and leaves out the player you opened. Under 20 games or 10 players is marked a small
-  sample; under 8 games or 5 players shows no number. Newer players have no type yet, so they get all players. It is
-  background and never changes a pick: the projection already has a tested opponent effect for points and rebounds,
-  and opponents did not help predict assists or threes.
+- An opened player also shows what the opponent allows similar players: "Primary scorers average 6.9 assists per 36
+  minutes. Brooklyn allows them 7.0." Both sides are total stat over total minutes this season, from games of 10 minutes
+  or more before this one, without the player you opened. If the players that team faced are usually well above or below
+  the average for their type, it says what they usually do. Under 20 games or 10 players is marked a small sample; under
+  8 games or 5 players shows no number. Newer players have no type yet, so they get all players. It never changes a pick:
+  the points and rebounds projections already have a small opponent adjustment, and assists and threes have none, because
+  adding one did not reliably make them more accurate.
 - A pick is the same as on **Best bets**: value of 3 or more. The page never spends credits, so points and threes
   show up only after **update all lines** on the old dashboard.
 
