@@ -76,10 +76,29 @@ shuffled among teammates, 20 times with t and b frozen: D's gain over C should v
 Held out: 2025-26 (October 21 to April 12, 20,358 player-games, 164 dates) and 2026-27 (October 20 to December 26,
 8,050, 63 dates). A and B gave 2025-26's scores in `README.md` to the last digit. Every table: `teammates_results.txt`.
 
-**In short.** The owner is right that minutes matter: counting them properly beats the live method on every stat. Also
-right: a guard's minutes go first to guards: a big gets about 1 more, a guard about 3. But a big is not untouched, and
-handing the minutes to similar players improves the projections only a little over handing them out by playing time (reliably
-for assists only). The live method seems to give bigs too many points when a lead guard sits; that is a lean, not proven.
+**In short.** On the same absences the live code sees, counting the minutes properly clearly beats it on points and threes (threes
+have no adjustment today, so that is a win over nothing); rebounds and assists lean the same way, unproven. Counting 10 to 15
+minute players as well, it beats it on all four. A guard's minutes do go first to guards, but a big is not untouched: with a 28+
+guard out, guards gain 3.2 minutes and bigs 2.0 by the role score, 2.9 and 1.1 by listed position. Handing minutes to similar players
+improves the projections only a little over handing them out by playing time, reliably for assists only.
+
+## What the live code does today
+
+`app/projections/absences.py` and `service.py`:
+
+- A teammate counts if he averages 15+ minutes over his last 20 games and played in one of the team's last five (`absences.py:13-15`,
+  `61`, `81-83`). Those three numbers are picked by hand. At 14 minutes he counts as zero; after about five missed games he drops out.
+- Three figures reach the model (`absences.py:65-67`): the missing players' minutes, and those and their production of that stat
+  against the average of the player's own last 20 games. So their minutes do matter. How much each
+  is worth is learned by boosters (`service.py:140-142`, `179-182`), not set by hand, and not from with/without splits.
+- Who they are does not: the figures are sums, with nothing on whether the missing player is like this one. The player's own
+  type (`arch`) and rates are in the model. No minutes are projected. Threes have no adjustment (`absences.py:12`).
+- Live, "out" is ESPN's Out, Doubtful or Suspension (`app/injuries/service.py:19`, `106-107`); Day-To-Day plays. In backtests it is the box score.
+- The page's "out" number is a model told who is out less a second model told nothing (`service.py:308-320`), not the effect of
+  the names beside it: it reads -0.5 to -1.4 points for Cleveland with nobody out (fewer missing than in the last 20 games).
+
+Cleveland, December 27, James Harden (34 minutes, guard) listed out against nobody out: Jarrett Allen, a center, +1.13 points;
+Donovan Mitchell, a guard, +0.52; Sam Merrill, a guard, +2.01. Craig Porter Jr. (13 minutes) out: +0.00 for everyone.
 
 ## Overall
 
@@ -118,10 +137,25 @@ Mean absolute error:
   pts, reb and ast; E boosted on pts, reb and fg3m, not assists.
 - **Role (D against C) passes on assists only.** On points, rebounds and threes one season of the two does not exclude zero, and
   given to the boosters it passes on nothing. D over C is a tenth to a half of D over B, or nothing (pts 2025-26).
-- **Seeing no more absences than the live code does (15+ minutes only)**, D and E still pass on points and threes,
-  but not on rebounds or assists: there 2026-27 does not exclude zero. So part of the gain is from counting 10 to 15 minute players.
+- **How much is applied.** Not all of the minutes: the learned b for D is about 0.48 for minutes, 0.65 points, 0.56 rebounds, 0.65
+  assists, 0.55 threes, because recent minutes already hold part of it and coaches do not share out exactly this way.
 - **A team's minutes.** On 2,233 nights when everyone who played has a projection they really add to 241.6. Last-20 averages
-  add to 242.4 give or take 27.9; with C 241.2 give or take 11.5, with D 240.8 and 11.6.
+  add to 242.4 give or take 27.9; with C's full
+  hand-out 241.2 give or take 11.5, with D's 240.8 and 11.6 (before b, so not the version scored).
+
+## The same absences as the live code
+
+Above, C, D and E count teammates from 10 minutes and B only from 15: more to go on, and small-minute absences are often a coach's
+choice that no injury list would show. With 15+ for all, Brier gain over B:
+
+| stat | D, 2025-26 | D, 2026-27 | E, 2025-26 | E, 2026-27 | rule |
+|---|---|---|---|---|---|
+| pts | +0.00189* [0.00110, 0.00265] | +0.00205* [0.00110, 0.00304] | +0.00232* [0.00153, 0.00307] | +0.00234* [0.00140, 0.00327] | pass |
+| reb | +0.00144* [0.00080, 0.00211] | +0.00070 [-0.00024, 0.00154] | +0.00169* [0.00104, 0.00236] | +0.00088 [-0.00004, 0.00172] | fail |
+| ast | +0.00127* [0.00052, 0.00206] | +0.00076 [-0.00012, 0.00170] | +0.00158* [0.00086, 0.00232] | +0.00072 [-0.00010, 0.00163] | fail |
+| fg3m | +0.00088* [0.00057, 0.00122] | +0.00113* [0.00075, 0.00154] | +0.00091* [0.00060, 0.00125] | +0.00112* [0.00074, 0.00154] | pass |
+
+Role (D over C) still passes on assists: +0.00043* / +0.00051*.
 
 ## The owner's cases
 
@@ -216,7 +250,7 @@ against a projection that already follows recent minutes, on every night a guard
 
 ## Rerun
 
-On a copy of the store, about 5 minutes on two cores:
+On a copy of the store, about 5 minutes on two cores. A later copy has more 2026-27 games, so only 2025-26 will match exactly:
 
     mkdir -p /tmp/nba && sqlite3 "file:$HOME/lab/services/nba-model/data/nba.db?mode=ro" ".backup /tmp/nba/nba.db"
     mkdir -p /tmp/nba/raw && cp ~/lab/services/nba-model/data/raw/defend_202?_Overall.json /tmp/nba/raw/
