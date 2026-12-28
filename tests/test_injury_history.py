@@ -1,7 +1,10 @@
 """What changed on the injury lists after a line was saved."""
+from datetime import datetime
+
 import pytest
 
 from app import store
+from app.injuries import service
 from app.injuries.history import History
 
 A, B, C = 1, 2, 3
@@ -21,9 +24,12 @@ def lists(con):
                                 "home_away": "H", "opponent": "NYK", "minutes": 30.0, "pts": 1, "reb": 1, "ast": 1, "fg3m": 1})
 
     def add(clock, words, source="ESPN", teams=("BOS", "NYK"), day=DAY):
-        con.executemany("insert into injury_lists (fetched_at, source, team, player, status) values (?,?,?,?,?)",
-                        [(at(clock, day), source, "BOS", PEOPLE[p], word) for p, word in words.items()]
-                        + [(at(clock, day), source, team, "", "team covered") for team in teams])
+        table, game = ("injury_reports", day) if source == "NBA.com" else ("injury_lists", "")
+        con.executemany(f"insert into {table} (fetched_at, team, player, status) values (?,?,?,?)",
+                        [(at(clock, day), "BOS", PEOPLE[p], word) for p, word in words.items()]
+                        + [(at(clock, day), team, game, "team covered") for team in teams])
+        if source == "NBA.com":
+            con.execute("insert into injury_requests values (?,?,200)", (at(clock, day), at(clock, day)))
         con.commit()
     add.con = con
     return add
@@ -73,10 +79,29 @@ def test_two_sources_disagreeing_is_not_news(lists):
     for clock in ("18:20", "18:40"):
         lists(clock, {A: "Out"})
     assert changes(lists, "18:15") == []  # the report leads for its team all along
-    lists("18:50", {}, "NBA.com", ("NYK",))  # one that does not speak for Boston changes nothing there
-    assert changes(lists, "18:15") == []
-    lists("18:55", {A: "Out"}, "NBA.com", ("BOS",))
-    assert changes(lists, "18:15") == [(A, "Questionable", "Out", "18:40", "18:55", True)]
+    lists("18:50", {A: "Out"}, "NBA.com", ("BOS",))
+    assert changes(lists, "18:15") == [(A, "Questionable", "Out", "18:40", "18:50", True)]
+
+
+def test_the_history_and_the_projections_go_by_the_same_words(lists, monkeypatch):
+    """At every step, whoever leads: the team off the newest report, the report over an hour old, then too old."""
+    lists("18:00", {A: "Out", B: "Day-To-Day"})
+    lists("18:10", {A: "Questionable", C: "Out"}, "NBA.com", ("BOS",))
+    lists("18:20", {A: "Out"})
+    lists("18:25", {}, "NBA.com", ("NYK",))
+    lists("18:40", {A: "Questionable", C: "Out"}, "NBA.com", ("BOS",))
+    for clock in ("18:41", "19:30", "19:45", "20:41", "20:45"):
+        lists(clock, {A: "Out"})
+    times, known = History(lists.con, at("18:01"))._words("BOS", DAY)
+    assert len(times) == 10
+    monkeypatch.setattr(service, "_fetch_espn", lambda con: None)
+    monkeypatch.setattr(service, "_fetch_league", lambda con, backup=False: None)
+    for when, words in reversed(list(zip(times, known))):
+        lists.con.execute("delete from injury_lists where fetched_at>?", (when,))
+        lists.con.execute("delete from injury_reports where fetched_at>?", (when,))
+        lists.con.execute("delete from injury_requests where asked_at>?", (when,))
+        monkeypatch.setattr(service, "now", lambda: datetime.fromisoformat(when.replace("Z", "+00:00")))
+        assert service.about(service.current(lists.con), "BOS", DAY)["status"] == words, when
 
 
 def test_the_report_clears_a_player_and_leaves_the_others_to_espn(lists):

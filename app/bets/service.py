@@ -100,11 +100,12 @@ def _notes(raw, book, res):
 
 
 def _unsure(mates):
-    """The sentence about teammates who may sit, if there are any."""
-    if not mates:
-        return []
-    *some, last = mates
-    return [f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} day-to-day and counted as playing"]
+    """A sentence for each word teammates who may sit are listed with; `mates` is [(name, word)]."""
+    found = []
+    for word in sorted({word for _, word in mates}):
+        *some, last = [name for name, w in mates if w == word]
+        found.append(f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} {word} and counted as playing")
+    return found
 
 
 def _reasons(res):
@@ -204,8 +205,10 @@ def _either_way(history, bet, res, stat, prices):
     bet["ifs"], bet["ifs_more"] = found[:TOLD], max(0, len(found) - TOLD)
     bet["ifs_rest"] = [f["name"] for f in found[TOLD:]]
     # /picks shows those teammates both ways, so its facts leave them out.
-    whole, rest = _unsure(res["unsure"]), _unsure([n for n in res["unsure"] if n not in {f["name"] for f in found}])
-    bet["facts"] = [t for fact in bet["facts"] for t in (rest if [fact] == whole else [fact])]
+    whole, rest = _unsure(res["unsure"]), _unsure([m for m in res["unsure"] if m[0] not in {f["name"] for f in found}])
+    if whole:
+        at = bet["facts"].index(whole[0])
+        bet["facts"] = bet["facts"][:at] + rest + bet["facts"][at + len(whole):]
 
 
 def _rate(stat, res, tip, line, over, under):
@@ -295,7 +298,8 @@ def best(stat, night=None):
     rated = projections.project_many(con, sorted(wanted), (stat,), night)
     told = [r for r in rated.values() if r["injuries_as_of"]]
     if told:
-        out["injuries_as_of"], out["injuries_from"] = told[0]["injuries_as_of"], told[0]["injuries_from"]
+        out["injuries_as_of"] = min(r["injuries_as_of"] for r in told)  # the older, if teams differ
+        out["injuries_from"] = " and ".join(sorted({r["injuries_from"] for r in told}, reverse=True))
     history = History(con, min(row[1] for row in lines))
     for event, seen, tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}

@@ -1,13 +1,14 @@
 """The NBA's official injury report: a PDF every 15 minutes, which teams must file.
 
 Served openly from the league's file host. (The nba.com page that links to the reports refuses
-automated requests, so nothing here asks for it.)
+automated requests, so nothing here asks for it.) newest() holds the limits on asking: keep them.
 """
 import io
+import logging
 import re
 import urllib.error
 import urllib.request
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import pypdf
@@ -15,11 +16,19 @@ import pypdf
 from app import names
 
 URL = "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{:%Y-%m-%d_%I_%M%p}.pdf"
+EASTERN = ZoneInfo("America/New_York")
+AGAIN_AFTER = timedelta(minutes=15)
+HOURS_BEFORE = timedelta(hours=8)
+SETTLE = timedelta(minutes=5)  # a report can appear a few minutes after the time in its name
+REFUSED = (401, 403, 429)  # 403 may also be how it says "no such file"; taken as a refusal to be safe
 STATUS = r"Out|Doubtful|Questionable|Probable|Available"
+
+log = logging.getLogger(__name__)
 
 
 def _get(url):
-    with urllib.request.urlopen(url, timeout=10) as reply:
+    ask = urllib.request.Request(url, headers={"User-Agent": "nba-model/1.0"})
+    with urllib.request.urlopen(ask, timeout=10) as reply:
         return reply.read()
 
 
@@ -27,22 +36,53 @@ def text_of(pdf):
     return " ".join(" ".join(p.extract_text() for p in pypdf.PdfReader(io.BytesIO(pdf)).pages).split())
 
 
-def newest(now):
-    """(time, text) of the newest report out by `now`. The latest can be a few minutes late."""
-    east = now.astimezone(ZoneInfo("America/New_York"))
-    east = east.replace(minute=east.minute // 15 * 15, second=0, microsecond=0)
-    for back in range(4):
-        at = east - timedelta(minutes=15 * back)
-        try:
-            return at, text_of(_get(URL.format(at)))
-        except urllib.error.HTTPError as error:
-            if error.code not in (403, 404):  # how the host says "no such file"
-                raise
-    raise OSError("no official injury report in the last hour")
+def _stamp(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _before_games(con, now):
+    """Whether it is a game day, between HOURS_BEFORE the first start and the last one."""
+    first, last = con.execute("select min(tip), max(tip) from game_lines where night=?",
+                              (now.astimezone(EASTERN).date().isoformat(),)).fetchone()
+    return bool(first) and datetime.fromisoformat(first) - HOURS_BEFORE <= now <= datetime.fromisoformat(last)
+
+
+def _out_by(now):
+    east = now.astimezone(EASTERN) - SETTLE
+    return east.replace(minute=east.minute // 15 * 15, second=0, microsecond=0)
+
+
+def newest(con, now, backup=False):
+    """Ask for the newest report: (when asked, its text), or None. Only in the hours before games, or at any time as
+    the backup for ESPN. One request at most every AGAIN_AFTER, counting every process's, and none for the rest
+    of the day once the host has refused, backup or not."""
+    if not (backup or _before_games(con, now)):
+        return None
+    at = _out_by(now)
+    asked, midnight = _stamp(now), _stamp(now.astimezone(EASTERN).replace(hour=0, minute=0, second=0))
+    mine = con.execute(
+        "insert into injury_requests (asked_at, report) select ?, ? where not exists (select 1 from injury_requests "
+        f"where asked_at>? or (asked_at>=? and code in ({','.join(map(str, REFUSED))})))",
+        (asked, _stamp(at), _stamp(now - AGAIN_AFTER), midnight)).rowcount
+    con.commit()
+    if not mine:
+        return None
+    code, text = 0, None
+    try:
+        text = text_of(_get(URL.format(at)))
+        code = 200
+    except urllib.error.HTTPError as error:
+        code = error.code
+        log.warning("the NBA's host answered %s for the report of %s", code, at)
+    except Exception as error:  # no answer, or not a report
+        log.warning("no injury report from the NBA: %r", error)
+    con.execute("update injury_requests set code=? where asked_at=?", (code, asked))
+    con.commit()
+    return (asked, text) if text else None
 
 
 def read(text, con):
-    """([(team, name, status)], {teams that have filed}), for each team's next game in the report.
+    """([(team, name, status)], {team that has filed: date}), for each team's next game in the report.
     A team without a game in it, or still to file, is not among the filed: nothing is known. A player the
     store doesn't know is given with the last word before the comma as his surname."""
     abbrev = dict(con.execute("select name, abbrev from teams"))
@@ -80,4 +120,4 @@ def read(text, con):
                 team = abbrev[mark["team"]]
             elif mark["waiting"] and first_day.get(team) == day:
                 waiting.add(team)
-    return found, set(first_day) - waiting
+    return found, {team: day for team, day in first_day.items() if team not in waiting}

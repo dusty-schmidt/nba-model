@@ -314,6 +314,17 @@ Brier (2025-26 / 2026-27; * the 95% interval excludes zero):
   any late news in a closing line was no use to them. The live card has only an injury list: its gain may differ.
 - The lines scored are set by the player's average, not real prop prices, which may already hold the game total.
 
+## Whose injury list to trust (2026-12-27)
+
+ESPN's saved lists against the NBA's own reports, December 25 and 26: who was called out, and who then sat.
+
+- **At equal times** (a league report already out, at most 15 minutes older than ESPN's list; 22 team-games, 69 players of 10+ minutes a game) the two disagreed on 8 players and the
+  league was right on all 8: three regulars ESPN had as out played, and five men of 10 to 15 minutes ESPN didn't list sat.
+- **As the app would have used them** (2 hours, 1 hour and 15 minutes before each game) the league's word changed 15 players ESPN also had a list for, right on 14. The other, Jusuf Nurkić, was
+  Questionable on the last report saved, over an hour old, and Out on a newer ESPN list.
+- Part of the rest is timing: Anthony Davis and Kyshawn George were Out on ESPN's next lists too. Two nights only: check again after a month of saved lists.
+- ESPN's "Day-To-Day" covers anything from Available to Out on the league's report. Neither it nor Questionable is weighted: branch `gap-causes`, research/gaps.md.
+
 Rejected on evidence, do not rebuild:
 
 - **Quality tiers via efficiency.** Archetype explains 27% of TS% variance but

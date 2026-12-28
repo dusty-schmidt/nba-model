@@ -30,12 +30,15 @@ def regulars(con, night):
             times.add(seen)
     found = []
     for event, (teams, lined, times) in games.items():
-        for team in teams & listed["teams"]:
+        for team in filter(None, teams):
+            known = injuries.about(listed, team, night)
+            if not known:
+                continue
             mates = sum(missing.team(p) == team for p in lined if p in missing._teams)
             if mates < ENOUGH:
                 continue
             for pid, minutes in missing.regulars(team):
-                word = listed["status"].get(pid)
+                word = known["status"].get(pid)
                 if pid not in lined and injuries.is_open(word):
                     found.append({"event": event, "pid": pid, "name": called.get(pid, str(pid)), "team": team,
                                   "minutes": round(minutes), "status": word, "mates": mates, "as_of": max(times)})

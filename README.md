@@ -229,7 +229,7 @@ feed.
 | Every 10 minutes | Saves each game's spread and total from ESPN if they changed, for the next two days |
 | Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
 | 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
-| When you open a card | Gets the injury list if the last is over 10 minutes old: ESPN, or the NBA's own report if ESPN fails |
+| When you open a card | Gets ESPN's injury list if the last is over 10 minutes old. In the 8 hours before the first game and until the last one starts, also the NBA's own report, at most every 15 minutes: it comes first for each team that has filed. At other times that report is the backup if ESPN fails |
 | Every 5 minutes | Puts new code live if its tests pass |
 
 ## Credits
@@ -269,7 +269,7 @@ Run these on mothership.
 | A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning. If ESPN hasn't filled in someone's minutes, the rest of the game goes in and his picks wait, instead of counting as sat out |
 | Game lines say ESPN did not answer | It tries again within 10 minutes. If it lasts for days, ESPN may have changed its page: ask for a fix |
 | No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
-| "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |
+| "No current injury list" | Neither source has a list for that team. It tries again when you reopen the card; until then absences are not counted |
 | "credits are used up" | Wait for the monthly reset |
 | "did not accept the key" | Save it again: `lab secrets add odds-api.env ODDS_API_KEY`. It is picked up within 5 minutes |
 
