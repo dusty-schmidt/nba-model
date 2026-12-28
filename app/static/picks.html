@@ -6,48 +6,15 @@
 <meta name="theme-color" content="#1b1c2b">
 <title>NBA picks</title>
 <link rel="icon" href="data:,">
+<link rel="stylesheet" href="/shared.css">
 <style>
-/* Over is amber and under is blue everywhere: neither side is the "good" one, and both read without red or green. */
-:root{--bg:#1b1c2b;--raise:#262840;--edge:#3b3e5c;--tx:#f1f1f8;--dim:#a9acc6;--over:#f5b95f;--under:#7fc8f0;--miss:#5b5f82}
-*{box-sizing:border-box;margin:0;padding:0}
-html{color-scheme:dark}
-body{background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,Roboto,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;padding-bottom:env(safe-area-inset-bottom)}
-.wrap{max-width:1080px;margin-inline:auto;padding-inline:14px}
-button,select,input{font:inherit;color:inherit}
-:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
-.over{color:var(--over)}.under{color:var(--under)}.dim{color:var(--dim)}
-
-header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding-top:16px}
-h1{font-size:26px;font-weight:750;letter-spacing:-.02em;line-height:1.1}
-header a{color:var(--dim);font-size:14px;padding:8px 0}
 #updated{color:var(--dim);font-size:13px;padding-top:4px;padding-bottom:12px}
 #trouble{color:var(--over)}
 
-#update{padding-bottom:12px;font-size:14px}
-#update .ask{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-#update button{min-height:44px;padding:0 14px;border:1px solid var(--edge);border-radius:8px;background:var(--raise);font-weight:650;cursor:pointer}
-#update button.yes{background:var(--tx);color:var(--bg);border-color:var(--tx)}
-#update button:disabled{color:var(--dim);background:none;cursor:default}
-#update .ask span{flex:1 1 150px;color:var(--dim)}
-#update .ask b{color:var(--tx);font-weight:650}
-#got{max-width:76ch}
-#got>p,#got>details{padding-top:8px}
-#got details{border:0;padding-top:2px}
-#got summary{display:block;padding:10px 0;color:var(--dim);text-decoration:underline}
-#got summary:hover{background:none}
-#got .hide{float:right;margin:8px 0 4px 12px}
-#got li{list-style:none;padding:5px 0}
-
 .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:8px}
 .wide{grid-column:1/-1}
-.seg{display:flex;background:var(--raise);border-radius:8px;padding:3px}
-.seg button{flex:1;background:none;border:0;border-radius:6px;min-height:38px;padding:0 2px;color:var(--dim);font-size:14px;font-weight:600;white-space:nowrap;cursor:pointer}
-.seg button[aria-pressed=true]{background:var(--tx);color:var(--bg)}
 #side button[data-v=over][aria-pressed=true]{background:var(--over)}
 #side button[data-v=under][aria-pressed=true]{background:var(--under)}
-select,input{width:100%;min-width:0;min-height:44px;background:var(--raise);border:1px solid transparent;border-radius:8px;padding:0 10px}
-input::placeholder{color:var(--dim)}
-
 h2{font-size:15px;font-weight:700;padding:20px 0 6px;display:flex;justify-content:space-between;gap:10px;align-items:baseline;border-bottom:1px solid var(--edge)}
 h2{flex-wrap:wrap;white-space:nowrap}h2 span{font-weight:400;font-size:13px;color:var(--dim)}
 details{border-bottom:1px solid var(--raise)}
@@ -65,6 +32,9 @@ summary::-webkit-details-marker{display:none}
 .warn{flex:none;font-size:13px;font-weight:400;color:var(--over);margin-left:6px}
 .more{padding:2px 0 16px;font-size:14px}
 .more p{padding-top:6px;max-width:70ch}
+.more b{font-weight:650}
+.moves{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:8px}
+.moves .cue{grid-column:1/-1}
 .last{display:flex;gap:6px;overflow-x:auto;padding-top:10px}
 .last div{flex:0 0 52px;text-align:center;background:var(--raise);border-radius:6px;padding:5px 2px;font-size:11px;color:var(--dim);line-height:1.35}
 .last b{display:block;font-size:16px;color:var(--dim)}
@@ -96,7 +66,7 @@ footer p+p{padding-top:6px}
 </style>
 </head>
 <body>
-<header class="wrap"><h1>NBA picks</h1><a href="/">Old dashboard</a></header>
+<header class="wrap"><h1>NBA picks</h1><a href="/admin">Admin</a></header>
 <div id="updated" class="wrap" role="status">Loading lines</div>
 <div id="update" class="wrap"><div id="ask"></div><div id="got" role="status"></div></div>
 <main class="wrap">
@@ -120,19 +90,18 @@ footer p+p{padding-top:6px}
   <p>A model pick is a bet the model gives at least 3 points more chance than its price needs. The picks are not proven: treat them as a list to look into, and check that DraftKings still shows the line.</p>
   <p>Hit counts use games the player got into before this one, at the line shown. Landing exactly on the line returns the bet, so it counts as neither. Last 10 and Last 5 can reach back into last season. A game leaves this page when it starts.</p>
 </footer>
+<script src="/shared.js"></script>
 <script>
-const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const STAT={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes'},ORDER=Object.keys(STAT),PERIOD={season:'this season',last10:'last 10',last5:'last 5'};
-const cap=s=>s[0].toUpperCase()+s.slice(1),odds=p=>p>0?'+'+p:'\u2212'+-p,points=g=>(g<0?'\u2212':'+')+Math.abs(100*g).toFixed(1);
-let D=null,skew=0,loadedAt=0,shown='',failed='';
+const PERIOD={season:'this season',last10:'last 10',last5:'last 5'};
+const points=g=>(g<0?'\u2212':'+')+Math.abs(100*g).toFixed(1);
+let D=null,loadedAt=0,shown='',failed='';
 const open=new Set();
 // The choices that say how you like the page are remembered; a game, search or hit rate would hide lines unnoticed tomorrow.
 const F={view:'picks',side:'both',period:'last10',stat:'',sort:'time',game:'',q:'',min:0};
 const KEEP=['view','side','period','stat','sort'];
 try{const saved=JSON.parse(localStorage.getItem('picks')||'{}');for(const k of KEEP)if(k in saved)F[k]=saved[k]}catch(e){}
 
-// The server's clock, so a phone set wrong still drops a game on time.
-const now=()=>Date.now()+skew,live=()=>D?D.rows.filter(r=>Date.parse(r.tip)>now()):[];
+const live=()=>D?D.rows.filter(r=>Date.parse(r.tip)>now()):[];
 const time=t=>{const d=new Date(t),day=d.toDateString()===new Date(now()).toDateString()?'':d.toLocaleDateString([],{weekday:'short'})+' ';return day+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const match=r=>r.away+' at '+r.home;
 
@@ -175,32 +144,37 @@ function row([r,s]){
   const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|'),warn=notes(r,s);
   const team=r.team?r.team+(r.team===r.home?' vs '+r.away:' at '+r.home):match(r);
   return '<details data-k="'+esc(key)+'"'+(open.has(key)?' open':'')+'><summary>'
-    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; '))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
+    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; ').replace(': their role may differ',''))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
     +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
     +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
     +strip(r,s)
     +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
     +'</summary>'+more(r,s,p,h,warn)+'</details>'}
 
-// What the opponent allows players like this one, beside their league average. It must not read as a reason for the pick.
+// What the opponent allows players like this one, beside their league average.
 function versus(r){
   const v=r.versus;if(!v)return'';
-  const who=v.group?cap(v.group):'Players',f=x=>x.toFixed(1),say=v.place[0].toUpperCase()+v.place.slice(1)+(v.place.startsWith('the ')?' allow':' allows');
-  if(!v.enough)return '<p>'+say+' '+esc(v.group||'players')+': not enough games yet this season ('+v.games+').</p>';
-  const list=v.who.map(esc),also=v.group&&list.length>1?', including '+list.slice(0,-1).join(', ')+' and '+list[list.length-1]:'';
-  return '<p>'+esc(who)+' average '+f(v.league)+' '+STAT[r.stat]+' per 36 minutes. <b>'+say+' them '+f(v.allowed)+'.</b>'+(v.chance&&v.allowed!==v.league?' That gap could just be chance.':'')+'</p>'
-    +(v.faced===null?'':'<p>The ones '+v.place+' faced usually average '+f(v.faced)+', so compare with that.</p>')
-    +'<p class="dim">'+(v.small?'Small sample: ':'')+v.games+' games this season by '+v.players+' players'+also+'.'+(v.group?'':' '+esc(r.name)+' is too new to have a player type.')
-    +' '+(v.counted?'The '+STAT[r.stat]+' projection already includes a small adjustment for the opponent.':'Teams do differ, but the '+STAT[r.stat]+' projection has no opponent adjustment: adding one did not reliably make it more accurate.')+'</p>'}
+  const who=v.group||'all players',them=v.group?'them ':'',say=esc(cap(v.place))+(v.place.startsWith('the ')?' allow ':' allows ');
+  return v.enough?'<p>'+esc(cap(who))+' average '+v.league.toFixed(1)+' '+STAT[r.stat]+' per 36. <b>'+say+them+v.allowed.toFixed(1)+'</b> ('+v.games+' games).</p>'
+    :'<p>'+say+esc(who)+': too few games to say.</p>'}
+
+// Where the line was first saved and where it is now, at this side's prices.
+const MOVE={toward:'toward',away:'away from'};
+function moves(r,s,p){
+  if(!r.first)return '<p>One line saved so far, '+time(r.seen)+'.</p>';
+  const line=(l,x,t)=>'<span class="dim">'+l+'</span><b>'+x.line+'</b><span>'+(x.price===null?'no price':odds(x.price))+'</span><span class="dim">'+t+'</span>',mine=s===r.side&&r.pick;
+  return '<div class="moves">'+line('First saved',p.was,time(r.first))+line('Now',{line:r.line,price:p.price},time(r.seen))
+    +(p.move?'<b class="cue">'+(p.move==='same'?'Same as first saved':'Moved '+MOVE[p.move]+' the '+(mine?'pick':s))+'</b>':'')+'</div>'
+    +(mine&&r.switched?'<p>The first pick was '+r.switched.side+' '+r.switched.line+'.</p>':'')}
 
 function more(r,s,p,h,warn){
-  const pct=x=>Math.round(100*x)+'%',o=r.opened;
+  const pct=x=>Math.round(100*x)+'%';
   return '<div class="more" style="--c:var(--'+s+')">'
-    +(p.gap===undefined?'<p>Not rated by the model: '+esc(r.why)+'.</p>':'<p>The model gives this '+pct(p.chance)+'. At '+odds(p.price)+' it needs '+pct(p.need)+' to break even.</p>')
-    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n))+'</p>').join('')
-    +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
+    +moves(r,s,p)
     +versus(r)
-    +'<p class="dim">Line saved '+time(r.seen)+(o&&s===r.side?'. First seen at '+o.line+(o.price==null?'':' ('+odds(o.price)+')')+', '+time(o.at):'')+'.</p>'
+    +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
+    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n.replace(': their role may differ','')))+'</p>').join('')
     +(r.recent.length?'<div class="last" tabindex="0" aria-label="Last '+r.recent.length+' games, newest first">'+r.recent.map(g=>'<div class="'+((s==='over'?g.value>r.line:g.value<r.line)?'won':'')+'"><b>'+g.value+'</b>'+(g.ha==='H'?'vs ':'at ')+esc(g.opp)+'<br>'+new Date(g.date+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})+'</div>').join('')+'</div>':'')+'</div>'}
 
 function empty(){
@@ -240,66 +214,8 @@ $('#list').onclick=e=>{const b=e.target.closest('[data-do]');if(!b)return;
   if(b.dataset.do==='all')set('view','all');else if(b.dataset.do==='stat')set('stat','');
   else{Object.assign(F,{game:'',q:'',min:0,side:'both'});$('#q').value='';set('stat','')}};
 
-// The update button. It covers the soonest night with games still to start, and has its own state so redrawing the list never touches it.
-const U={step:'idle',night:'',since:0};
-const day=n=>new Date(n+'T12:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'}),many=(n,w)=>n+' '+w+(n===1?'':'s');
-function bill(){const u=D.update,games=u.tips.filter(t=>Date.parse(t)>now()).length;return{games,cost:games*u.each,left:u.credits_left,night:u.night}}
-function whyNot(b){
-  if(!D.update.has_key)return 'No odds key is set, so lines cannot be updated.';
-  if(!b.games)return 'No games left to start, so there is nothing to update.';
-  if(b.left!==null&&b.left<b.cost)return 'Not enough credits: it needs up to '+b.cost+' and '+b.left+(b.left===1?' is':' are')+' left.';
-  return ''}
-function ask(){
-  if(!D)return;
-  const b=bill(),no=whyNot(b),left=b.left===null?'':', '+b.left+' left';
-  if(U.step==='sure'&&(no||U.night!==b.night))U.step='idle';
-  const html=U.step==='busy'?'<div class="ask"><button disabled>Updating\u2026</button><span>Getting lines for '+many(U.games,'game')+', '+Math.round((Date.now()-U.since)/1000)+' s</span></div>'
-    :U.step==='sure'?'<div class="ask"><span><b>Spend up to '+many(b.cost,'credit')+'?</b> '+(b.left===null?'':b.left+' left. ')+many(b.games,'game')+' on '+day(b.night)+'.</span><button class="yes" data-u="yes">Yes, update</button><button data-u="no">Cancel</button></div>'
-    :'<div class="ask"><button data-u="ask"'+(no?' disabled':'')+'>Update all lines</button><span>'+(no||'<b>Up to '+many(b.cost,'credit')+left+'.</b> '+many(b.games,'game')+' on '+day(b.night)+'.')+'</span></div>';
-  if(html!==ask.html)$('#ask').innerHTML=ask.html=html}
-$('#ask').onclick=e=>{
-  const b=e.target.closest('button'),what=b&&b.dataset.u;
-  if(what==='ask'){Object.assign(U,{step:'sure',night:bill().night,since:Date.now()});ask();$('#ask .yes')?.focus()}
-  else if(what==='no'){U.step='idle';ask();$('#ask button').focus()}
-  else if(what==='yes'&&Date.now()-U.since>500)update()};  // not the second half of a double tap
-
-$('#got').onclick=e=>{if(e.target.closest('[data-u=hide]')){$('#got').innerHTML='';$('#ask button').focus()}};
-
-async function update(){
-  if(U.step!=='sure')return;
-  const night=U.night,tapped=now();
-  Object.assign(U,{step:'busy',games:bill().games,since:Date.now()});$('#got').innerHTML='';ask();
-  const clock=setInterval(ask,1000);
-  let html;
-  try{
-    let a,d;
-    try{a=await fetch('/api/bets/refresh?stat=pts&night='+night,{method:'POST'});d=await a.json()}catch(e){}
-    if(!d||a.status===500)html='<p class="over">'+(d?'The update stopped part way: '+esc(d.error)+'.':'Lost contact during the update.')+' It may have used credits and saved some lines. Check the times above before trying again.</p>';
-    else if(!a.ok)html='<p class="over">Not updated: '+esc(d.error)+'.</p>';
-    else{
-      html=(d.spent===0&&d.missing.length?'':'<p><b>Updated'+(d.spent===null?'':', '+many(d.spent,'credit')+' spent')+(d.credits_left===null?'':', '+d.credits_left+' left')+'.</b></p>')
-        +d.missing.map(m=>'<p class="over">\u26a0 '+esc(m)+'.</p>').join('');
-      try{const m=await fetch('/api/picks/moves?night='+night),v=await m.json();
-        // An update another tab just made counts; an older one is not what this tap did.
-        if(!m.ok)throw 0;if(v.at&&Date.parse(v.at)>tapped-180000)html+=moved(v)}
-      catch(e){html+='<p class="dim">How the lines moved could not be loaded.</p>'}}
-    await load(true)}
-  finally{clearInterval(clock);U.step='idle';$('#got').innerHTML=html?'<button class="hide" data-u="hide">Hide</button>'+html:'';ask()}}
-
-// How lines moved against the value picks kept on first lines: the same measure the old dashboard uses.
-function moved(v){
-  const fresh=ORDER.filter(s=>v.new[s]).map(s=>v.new[s]+' '+STAT[s]),sum=c=>c.toward+c.away+c.same;
-  const say=c=>'<b>'+c.toward+' toward the pick, '+c.away+' away</b>, '+c.same+' unchanged';
-  const at=l=>l.line+' ('+odds(l.price)+')';
-  let h=fresh.length?'<p>New lines: '+fresh.join(', ')+'.'+(sum(v.first)?'':' Movement shows from the next update.')+'</p>':'';
-  if(sum(v.first)){
-    h+=v.saved_between?'<p>Model picks since their first saved line: '+say(v.first)+'.</p>'+(sum(v.last)?'<p>Since the last save before this update: '+say(v.last)+'.</p>':'')
-      :'<p>Model picks since their first saved line, which was also the last save: '+say(v.first)+'.</p>';}
-  if(v.gone)h+='<p>'+many(v.gone,'pick')+' no longer '+(v.gone===1?'has':'have')+' a line.</p>';
-  const rank={toward:0,away:1,same:2},list=[...v.picks].sort((a,b)=>rank[a.first]-rank[b.first]);
-  if(list.length)h+='<details><summary>Show the '+many(list.length,'pick')+' that moved</summary><p class="dim">Toward means the market now leans more the model\'s way than when it made the pick.</p><ul>'+list.map(p=>'<li>'+esc(p.name)+' <span class="'+p.side+'">'+p.side+'</span> '+STAT[p.stat]+': first '+at(p.was)
-    +(p.before&&(p.before.line!==p.was.line||p.before.price!==p.was.price)?', then '+at(p.before):'')+', now '+at(p.now)+'. <b>'+(p.first==='same'?'Back where it began':cap(p.first))+'</b></li>').join('')+'</ul></details>';
-  return h}
+// The button covers the soonest night with games still to start.
+UP.get=()=>D&&D.update;UP.done=()=>load(true);
 
 let loading=null;
 // With `fresh`, a load already under way is not enough: it may have read the lines before they changed.
