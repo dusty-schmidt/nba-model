@@ -106,7 +106,7 @@ def _mark(con, game, stats, **values):
 
 
 def _try(con, game, stats, left):
-    """Pay for one copy. Returns the stats that had lines."""
+    """Pay for one copy. Returns (the stats that had lines, credits left)."""
     # Written before asking, so that a crash cannot lead to paying again and again.
     _mark(con, game, stats, tried_at=feed.stamp(feed.now()), left_before=left)
     return feed.save(con, game, stats, "closing")  # which also marks them as closed
@@ -130,11 +130,12 @@ def run(con):
             continue
         title = f"{game['away_team']} @ {game['home_team']}, due {game['commence_time']}"
         try:
-            had = _try(con, game, stats, left)
+            had, after = _try(con, game, stats, left)
         except (feed.FeedError, sqlite3.OperationalError) as error:
             jobs.failed(f"no closing lines for {title}: {error}")
+            left -= len(stats)  # it may have been charged
             continue
-        left -= len(had)
+        left = left - len(had) if after is None else after  # the feed's word: another book's stat costs too
         print(f"closing lines: {title}: {', '.join(sorted(had)) or 'none up'}; about {left} credits left", flush=True)
     watch.keep_picks(con)
 

@@ -102,7 +102,7 @@ def test_a_refused_book_does_not_lose_draftkings(league, known, monkeypatch):  #
     monkeypatch.setattr(feed.urllib.request, "urlopen", answer)
     closing.run(league)
     assert len(closed(league)) == 4
-    assert league.execute("select count(*) from prop_book_pulls").fetchone() == (0,)
+    assert league.execute("select charged from prop_book_pulls").fetchall() == [(None,)]  # no new try for an hour
 
 
 def test_when_only_others_have_lines_the_pull_is_kept_and_not_repeated_as_closed(league, known):  # noqa: F811
@@ -122,3 +122,70 @@ def test_a_file_held_from_before_the_other_books_is_still_stored(league, web):  
     finally:
         feed._hold = hold
     assert "books" not in kept[0]
+
+
+def test_bad_entries_from_a_book_are_left_out_and_the_rest_kept(league, known):  # noqa: F811
+    bad = [{"name": "Over", "description": "Luka Doncic", "price": -110}, {"name": "Over", "point": 9.5, "price": -110},
+           {"name": "Over", "description": "Luka Doncic", "price": -110, "point": None}]
+    known.odds["e2"]["bookmakers"][1]["markets"][0]["outcomes"] += bad
+    known.odds["e2"]["bookmakers"] += [{"key": "bovada"}, {"key": "betmgm", "markets": [{"outcomes": bad}]}, {}]
+    closing.run(league)
+    assert len(closed(league)) == 4 and feed.held() == []
+    assert league.execute("select count(*) from prop_books").fetchone() == (8,)
+
+
+def test_other_books_that_cannot_be_stored_lose_nothing_and_stop_nothing(league, known, monkeypatch):  # noqa: F811
+    real = feed._hold
+
+    def spoiled(kept):
+        kept["books"]["lines"][0] = (*kept["books"]["lines"][0][:5], None, 1, 1, None)
+        return real(kept)
+    with monkeypatch.context() as m:
+        m.setattr(feed, "_hold", spoiled)
+        closing.run(league)
+    assert len(closed(league)) == 4 and feed.held() == []  # DraftKings' lines are in
+    assert len(list((feed.settings.data_dir / "unsaved").glob("*.bad"))) == 1
+
+
+def test_a_held_file_that_fails_does_not_block_the_next_save(league, known):  # noqa: F811
+    folder = feed.settings.data_dir / "unsaved"
+    folder.mkdir()
+    (folder / "0-broken.json").write_text("{not json")
+    closing.run(league)
+    assert len(closed(league)) == 4 and feed.held() == []
+
+
+def test_the_floor_holds_when_only_another_book_has_lines(league, near, monkeypatch):  # noqa: F811
+    games = [event(f"g{n}", away="New York Knicks", tip="2026-01-22T03:00:00Z") for n in range(4)]
+    near.events, balance, real = games, [68], feed._get
+    for game in games:
+        for stat in NAMES:
+            pick(league, stat, game=game["id"])
+        near.odds[game["id"]] = several(*NAMES, books=("fanduel",))
+
+    def get(path, bill=None, **params):
+        if "/odds" in path:
+            balance[0] -= len(params["markets"].split(","))
+            bill["charged"] = 4
+        return real(path, **params)[0], str(balance[0])
+    monkeypatch.setattr(feed, "_get", get)
+    closing.run(league)
+    assert balance[0] == 60
+
+
+@pytest.mark.parametrize("charged, asked", [(4, [True] * 3), (8, [True, False, False]), (None, [True, False, False])])
+def test_one_game_tries_them_first(league, known, monkeypatch, charged, asked):  # noqa: F811
+    bill(monkeypatch, charged)
+    known.events = [event(f"g{n}", away="New York Knicks", tip="2026-01-22T03:00:00Z") for n in range(3)]
+    for game in known.events:
+        known.odds[game["id"]] = several(*NAMES)
+        for stat in NAMES:
+            pick(league, stat, game=game["id"])
+    closing.run(league)
+    assert asked_others(known) == asked
+
+
+def test_two_jobs_at_once_cannot_both_try(league, known):  # noqa: F811
+    stats = tuple(NAMES)
+    assert feed._with_others(league, "e2", stats, feed.stamp(feed.now()))
+    assert not feed._with_others(league, "e2", stats, "2026-01-22T02:55:00Z")

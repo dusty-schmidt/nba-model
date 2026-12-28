@@ -85,7 +85,7 @@ or removing a feature touches one place.
   DraftKings only. A pull whose stats DraftKings already had for that game also saves nine more books in `prop_books`,
   at the same cost; nothing reads those yet. The watcher's free looks for first lines must never ask for them: a stat
   is charged once any book asked for has it. `prop_book_pulls` holds each such pull's charge; one above a credit a
-  stat turns them off until that row is deleted (`more_books` in `app/config.py` is the switch by hand).
+  stat turns them off until that row is deleted, and until one is known to have cost no more, one game tries at a time (`more_books` in `app/config.py` is the switch by hand).
   `closing.py`, run every 2 minutes by the lab's timer, saves the closing lines 5 to 7 minutes before the feed's
   current start time; `closing_lines` in `app/config.py` chooses which, and `prop_closing` says which copy it is.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines,
