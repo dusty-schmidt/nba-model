@@ -146,6 +146,8 @@ def about(listed, team, day, at=None):
         league = None
     if league and espn and day != at.astimezone(official.EASTERN).date().isoformat():
         league = None
+    if espn and team not in espn["teams"]:
+        espn = None
     if not (espn or league):
         return None
     order = [(LEAGUE, league), (ESPN, espn)]
@@ -183,6 +185,11 @@ def last_asked(con):
 
 def is_out(word):
     return (word or "").lower() in OUT
+
+
+def is_open(word):
+    """Whether he may still go either way, whatever the projections count him as."""
+    return is_unsure(word) or (word or "").lower() == "doubtful"
 
 
 def is_unsure(word):

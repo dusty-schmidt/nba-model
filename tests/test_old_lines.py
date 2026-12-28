@@ -28,7 +28,6 @@ def night(league, monkeypatch):  # noqa: F811
     league.commit()
     monkeypatch.setattr(projections, "train", lambda con: {
         "models": {}, "with_out": {}, "missing": absences.Absences(con), "spread": {}})
-    monkeypatch.setattr(injuries, "now", feed.now)
 
     class Night:
         clock, con = NOW - timedelta(hours=3), league
@@ -58,6 +57,7 @@ def night(league, monkeypatch):  # noqa: F811
 
     here = Night()
     monkeypatch.setattr(feed, "now", lambda: here.clock)
+    monkeypatch.setattr(injuries, "now", lambda: here.clock)
     monkeypatch.setattr(injuries, "_get", lambda: (_ for _ in ()).throw(OSError("no network in tests")))
     return here
 
@@ -243,3 +243,15 @@ def test_a_line_turning_old_never_drops_a_closing_save(night, monkeypatch):
     assert closing._chosen(night.con, game) == ["pts", "reb", "ast"]
     night.con.execute("delete from prop_picks")
     assert closing._chosen(night.con, game) == ["reb", "ast"]
+
+
+def test_the_picks_page_words_the_news_itself(night, client):
+    night.listed()
+    night.at(10)
+    night.line()
+    night.at(20)
+    night.listed(mate="Out")
+    (row,) = client.get("/api/picks").json()["rows"]
+    assert row["old"] and [c["name"] for c in row["news"]] == ["Austin Reaves"]
+    assert not any("line" in told for told in row["reasons"]) and "15 games of history" in row["reasons"]
+    assert row["old"] in night.bet()["reasons"]  # the other pages still get the whole sentence

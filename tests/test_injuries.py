@@ -82,6 +82,30 @@ def test_a_projection_rises_when_the_star_is_out(cards, monkeypatch):
     assert card["stats"]["fg3m"]["out_shift"] == 0
 
 
+def test_a_teammate_in_doubt_is_projected_both_ways(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    res = service.project(cards, MATE)
+    assert [(o["name"], o["word"]) for o in res["open"]] == [("Big Star", "Day-To-Day")]
+    assert res["stats"]["pts"]["proj"] == pytest.approx(17.0) and res["stats"]["pts"]["other"][STAR]["proj"] == pytest.approx(20.6)
+    assert "other" not in res["stats"]["fg3m"]  # the model for threes counts no teammates
+
+
+def test_the_other_way_is_what_the_model_says_when_the_list_says_so(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Doubtful")))
+    doubtful = service.project(cards, MATE)["stats"]["pts"]
+    cards.execute("delete from injury_lists")
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    unsure = service.project(cards, MATE)["stats"]["pts"]
+    assert doubtful["proj"] == pytest.approx(unsure["other"][STAR]["proj"])
+    assert doubtful["other"][STAR]["proj"] == pytest.approx(unsure["proj"])
+
+
+def test_a_teammate_surely_out_or_barely_playing_has_no_other_way(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out"), ("Deep Bench", "Day-To-Day")))
+    res = service.project(cards, MATE)
+    assert res["open"] == [] and "other" not in res["stats"]["pts"]
+
+
 def test_without_a_fresh_list_nothing_is_assumed(cards, monkeypatch):
     card = service.next_game(MATE)
     assert card["injuries_as_of"] is None and card["out"] == []

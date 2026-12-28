@@ -2,7 +2,7 @@
 
 For whoever takes on injury uncertainty next, once PR 11 is live. Delete this file once its contents are settled in the code or `AGENTS.md`.
 
-**State.** Branch `league-report`, PR 11, not released. It has main as of PR 14 in it. Still to do before release: compare a live
+**State.** Branch `league-report`, PR 11, not released. It has main as of PR 17 in it. Still to do before release: compare a live
 board under both orders, with the first real request (December 28, away from tip-offs). The code has never asked the league's host for a real report; everything was tested on saved files.
 
 **Files changed**

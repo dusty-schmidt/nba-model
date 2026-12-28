@@ -46,10 +46,22 @@ class History:
                     continue
                 moment = _time(at)
                 fresh = {s: f for s, f in listed.items() if s == ESPN or moment - _time(f["as_of"]) <= STALE_AFTER}
+                now = about(fresh, team, day, moment)
+                if not now:  # neither list speaks for the team
+                    continue
                 times.append(at)
-                known.append(about(fresh, team, day, moment)["status"])
+                known.append(now["status"])
             self._known[team, day] = times, known
         return self._known[team, day]
+
+    def since(self, team, day, pid):
+        """(the last list on which his word was another, the first with the word he has now). The first is None if
+        he had it on every list read here: then the second is only the oldest of those, not when it began."""
+        times, known = self._words(team, day)
+        k = len(known) - 1
+        while k > 0 and known[k - 1].get(pid) == known[-1].get(pid):
+            k -= 1
+        return (times[k - 1] if k else None, times[k]) if known else (None, None)
 
     def changes(self, team, day, players, since):
         """For each of the players whose word is not what it was at `since`: {"pid", "after", "was", "by", "now",
