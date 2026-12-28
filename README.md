@@ -32,7 +32,11 @@ everything else.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
-- Filter by game, market, player or team, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- Filter by game, market, player or team, line move, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- The badge on a row says how the line has moved since it was **first saved**: filled green with arrows meeting is
+  **toward** the pick, a red outline with arrows parting is **away**. Beside it is the change, "8.5 → 7.5", or the price
+  when only that moved. No badge means it hasn't moved or was saved only once; open the player to see which. With
+  **All lines** it is about the side shown. **Any line move** keeps only the lines that went one way.
 - Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
   where it is **now** at that side's price, who is out, and the last 10 results.
 - Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
