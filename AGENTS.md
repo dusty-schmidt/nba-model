@@ -105,6 +105,9 @@ or removing a feature touches one place.
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
 - `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
+- A line's `notes` (`/api/bets`) are the old dashboard's warnings, with "far from the book". `reasons` are what `/picks` and
+  `/admin` show: facts only, whatever the value (owner, 2026-12-27: no hedging, no far-from-the-book warning). Value is not
+  the default sort there, and the size of a gap is never shown as how good a bet is.
 - `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
   (which decides the picks), with both sides of each line now and when first saved, and hit counts for the season, last 10 and last 5.
   `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
@@ -112,6 +115,8 @@ or removing a feature touches one place.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
+- Betting results are shown in units (one flat bet), each bettor's own profit or loss, never the gap between two
+  bettors (owner, 2026-12-27: "up by $1,300" was a gap and read as a profit).
 - `app/static/admin.html`: the admin page (`/admin`), everything behind the picks, on the other features' own routes.
   `app/admin/` adds only `/api/admin/lines`: each night's cost, credits used (falls in the balance, never requests
   counted up), the automatic saves and line movement. It only reads.

@@ -37,6 +37,7 @@ class Absences:
                                     np.cumsum([g[1:] for g in log], axis=0)])
                       for p, log in self._log.items()}
         self._missing = {}  # (team, date) -> what was missing
+        self._dates = {}  # team -> dates of its games, oldest first
         self._last = {}  # team -> {player: how many team games ago they last played}
         for team, games in played.items():
             seen = {}
@@ -44,6 +45,7 @@ class Absences:
                 self._missing[team, day] = self._sum(
                     [p for p, k in seen.items() if n - k <= RECENT and p not in here], day)
                 seen.update(dict.fromkeys(here, n))
+            self._dates[team] = [day for day, _ in games.values()]
             self._last[team] = {p: len(games) - k for p, k in seen.items()}
 
     def usual(self, pid, day="9999"):
@@ -75,13 +77,27 @@ class Absences:
         return np.array([self._against_usual(past[i], past[max(0, i - WINDOW):i], stat)
                          for i in range(first, len(past))]).reshape(-1, 3)
 
+    def _regulars(self, team):
+        """[(minutes, player)] for the team's regulars, most minutes first."""
+        usual = {p: self.usual(p) for p, ago in self._last.get(team, {}).items() if ago <= RECENT}
+        return sorted(((float(u[0]), p) for p, u in usual.items() if u is not None and u[0] >= REGULAR), reverse=True)
+
     def regulars_out(self, team, out):
         """The team's regulars who will miss the next game, most minutes first: those `out` says,
         and those who have since played for another team."""
-        found = [(float(self.usual(p)[0]), p) for p, ago in self._last.get(team, {}).items()
-                 if ago <= RECENT and self.usual(p) is not None and self.usual(p)[0] >= REGULAR
-                 and (p in out or self.team(p) != team)]
-        return [(p, minutes) for minutes, p in sorted(found, reverse=True)]
+        return [(p, minutes) for minutes, p in self._regulars(team) if p in out or self.team(p) != team]
+
+    def regulars_among(self, team, some, least):
+        """The team's regulars who are in `some` and average `least` minutes, most minutes first."""
+        return [p for minutes, p in self._regulars(team) if minutes >= least and p in some and self.team(p) == team]
+
+    def attendance(self, pid, last=10):
+        """Whether the player got into each of the team's last games, oldest first, from their first game for it on."""
+        team = self.team(pid)
+        since = next(i for i in range(len(self._days[pid]), 0, -1)
+                     if i == 1 or self._teams[pid][self._days[pid][i - 2]] != team)
+        played = set(self._days[pid])
+        return [d in played for d in self._dates[team] if d >= self._days[pid][since - 1]][-last:]
 
     def upcoming(self, pid, stat, missing):
         """The row for a next game without these teammates."""
