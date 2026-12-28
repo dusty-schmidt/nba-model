@@ -67,7 +67,9 @@ Runs outside the app. Each run copies the live store read-only into its own fold
 - **Cost, measured on a copy:** 7 seconds on two threads to fit the models (11 seconds of CPU), then 0.7 seconds a game; 335 MB of memory. A limit of two cores and three minutes.
 - **A row** for each player and stat: game, listed start, when saved, commit, the last-20 average, live's mean and spread, each candidate's mean (for 1 its three chances), who was out or in doubt with word, minutes and the list's time.
   A row saved after the real start is dropped, and a night without rows stays without.
-- "Live" is therefore the pinned commit. Candidate 1 needs the league's words, so it starts on the first night the app saves them, and counts from there.
+- **The comparison is against a frozen version of the live method:** the pinned commit, saved with each game, not whatever the app runs that night. The app may change meanwhile, for example which source decides
+  who is out (PR 11); a pass then says the candidate beat the frozen method, and it has to be checked against the app as it is by then before it goes live. Each game's row says which injury source and list it used.
+- Candidate 1 needs the league's words, so it starts on the first night the app saves them, and counts from there.
 
 ## Exploratory: is live biased for teammates when a star sits?
 
