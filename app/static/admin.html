@@ -161,9 +161,10 @@ function ours(b){
   const top='<h2>Our picks</h2><p class="dim small">The picks on the picks page, at the first line saved: our model\'s chance weighed with DraftKings\' price.</p>';
   if(!b)return top+'<p>No picks yet. This record starts with the next new lines.</p>';
   const done=b.won+b.lost;
-  if(!b.bets)return top+'<p>No pick has a result yet.</p>';
+  const wait=b.waiting?many(b.waiting,'pick')+(b.waiting===1?' has':' have')+' no result yet.':'';
+  if(!b.bets)return top+'<p>'+(wait||'No picks yet.')+'</p>';
   const nights=[...new Set(b.picks.map(p=>p.night))];
-  return top+'<p class="big">Won '+b.won+' of '+done+'</p><p>To break even it needed '+one(b.needed)+'.</p><p>'+result(b.units)+', with 1 unit on each.</p>'
+  return top+'<p class="big">Won '+b.won+' of '+done+'</p><p>To break even it needed '+one(b.needed)+'.</p><p>'+result(b.units)+', with 1 unit on each.</p>'+(wait?'<p class="dim">'+wait+'</p>':'')
     +records(record('Our picks',b)+record('Model alone, since then',b.model_alone))+note('Since '+day(b.since)+'. Each row is its own profit or loss.')
     +more('By market and side',records(part('By market',5)+b.stat.map(g=>record(cap(LONG[g.label]),g)).join('')+part('By side',5)+b.side.map(g=>record(cap(LONG[g.label]),g)).join('')))
     +nights.map(n=>{const p=b.picks.filter(x=>x.night===n),k=p.filter(x=>x.result==='won').length;return more(day(n)+': won '+k+' of '+p.filter(x=>x.result==='won'||x.result==='lost').length,night(p))}).join('')}

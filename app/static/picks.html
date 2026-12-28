@@ -33,6 +33,7 @@ summary::-webkit-details-marker{display:none}
 .ways{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:3px;color:var(--dim)}.ways b{color:var(--tx)}
 #count{font-size:13px;padding-bottom:6px}#count:empty{display:none}
 #key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:var(--dim)}
+#key[hidden]{display:none}
 #key>span,.moves .cue{display:flex;align-items:center;gap:6px}
 .hit{text-align:right;font-weight:700;line-height:1.2}
 .hit small{font-weight:400;font-size:12px;color:var(--dim)}
@@ -241,8 +242,8 @@ function empty(){
   const rows=live(),get='Points and threes lines only come in when you tap <b>Update all lines</b>, at the top (it uses odds credits).';
   if(!rows.length)return '<p>No lines for games still to start.</p><p>Rebounds and assists are saved by themselves when DraftKings posts them, up to two days ahead. '+get+'</p>';
   if(F.stat&&!rows.some(r=>r.stat===F.stat))return '<p>No '+STAT[F.stat]+' lines for games still to start.</p><p>'+(F.stat==='pts'||F.stat==='fg3m'?get:'They are saved by themselves when DraftKings posts them.')+'</p><button data-do="stat">Show all markets</button>';
-  const some=rows.filter(r=>!r.old&&(!F.stat||r.stat===F.stat)),what=F.stat?STAT[F.stat]+' ':'';
-  if(F.view==='picks'&&!some.some(r=>r.pick))return '<p>No '+what+'picks right now.</p><p>None of the '+some.length+' current '+what+'lines has a value of '+least()+' or more.</p><button data-do="all">Show all lines</button>'+(F.stat?' <button data-do="stat">Show all markets</button>':'');
+  const some=rows.filter(r=>!F.stat||r.stat===F.stat),aged=some.filter(r=>r.old).length,what=F.stat?STAT[F.stat]+' ':'';
+  if(F.view==='picks'&&!some.some(r=>r.pick))return '<p>No '+what+'picks at value '+least()+' or more right now.</p><p>'+some.length+' '+what+(some.length===1?'line':'lines')+' checked'+(aged?', '+aged+' of them older than injury news':'')+'.</p><button data-do="all">Show all lines</button>'+(F.stat?' <button data-do="stat">Show all markets</button>':'');
   if(F.view==='picks')return '<p>No picks match these filters.</p><button data-do="all">Show all lines</button> <button data-do="clear">Clear filters</button>';
   return '<p>No lines match these filters.</p><button data-do="clear">Clear filters</button>'}
 
@@ -265,6 +266,7 @@ function draw(){
   const n=F.view==='picks'?pick(r=>hidden(r)&&(F.side==='both'||F.side===r.side)?r.side:null).length:0;
   $('#old').innerHTML=F.old?'<button data-old="">Showing only lines older than injury news. Back to our picks</button>':n?'<button data-old="1">'+n+(n===1?' pick':' picks')+' hidden: line older than injury news</button>':'';
   const list=pick();let last=null,html='';
+  $('#key').hidden=!list.length;
   for(const item of list){
     const r=item[0],group=F.sort==='time'?r.event:F.sort==='stat'?r.stat:'';
     if(group&&group!==last){
