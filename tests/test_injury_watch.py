@@ -69,7 +69,38 @@ def test_the_league_is_asked_every_15_minutes_soon_after_its_report(clock, team)
     assert min(b - a for a, b in zip(asked, asked[1:])) >= timedelta(minutes=15)
     assert asked[0] >= DAY + timedelta(hours=11.5) and asked[-1] <= DAY + timedelta(hours=19.5)
     near = [a for a in asked if a >= DAY + timedelta(hours=16.75)]
-    assert all(a.minute % 15 in range(5, 10) for a in near) and len(near) >= 11
+    assert all(a.minute % 15 in range(10, 15) for a in near) and len(near) >= 11
+
+
+def test_no_report_is_asked_for_before_it_is_10_minutes_old_or_twice(clock, team):  # noqa: F811
+    clock.run(24)
+    rows = [[datetime.fromisoformat(t) for t in row] for row in team.execute("select asked_at, report from injury_requests")]
+    assert all(asked - report >= timedelta(minutes=10) for asked, report in rows)
+    assert len({report for _, report in rows}) == len(rows)
+
+
+@pytest.mark.parametrize("code", [401, 403, 429])
+def test_the_leagues_refusal_holds_until_midnight_and_espn_takes_over(clock, team, code):  # noqa: F811
+    team.execute("insert into prop_events values ('e', '2026-01-21T00:30:00Z', 'Boston Celtics', 'New York Knicks')")
+    clock.league.code = code
+    clock.to(13)
+    clock.run(18)
+    said = TestClient(app).get("/api/news").json()
+    assert len(clock.league.asked) == 1 and said["league"]["code"] == code and said["league"]["stopped"] is True
+    assert said["teams"] == {"BOS": "ESPN", "NYK": "ESPN"} and said["espn"]["code"] == 200
+    clock.run(24)
+    assert len(clock.league.asked) == 1
+    clock.to(24, 1)
+    assert TestClient(app).get("/api/news").json()["league"]["stopped"] is False
+
+
+@pytest.mark.parametrize("code", [404, 500])
+def test_another_answer_waits_for_the_next_report(clock, team, code):  # noqa: F811
+    clock.league.code = code
+    clock.to(17)
+    clock.run(18)
+    assert len(clock.league.asked) == len(set(clock.league.asked)) == 4
+    assert team.execute("select distinct code from injury_requests").fetchall() == [(code,)]
 
 
 def test_no_games_no_requests(clock, team):  # noqa: F811
@@ -222,15 +253,15 @@ def test_espns_own_time_is_kept(clock, team, monkeypatch):  # noqa: F811
 
 
 def test_a_team_filing_is_first_word_and_then_only_changes(clock, team):  # noqa: F811
-    clock.to(17, 5)
+    clock.to(17, 10)
     watch.look(team)
     assert changes(team, "NBA.com") == [
-        ("22:05", None, "Big Star Jr.", None, "Out"), ("22:05", None, "Good Mate", None, "Questionable"),
-        ("22:05", None, "Some Unknown", None, "Out")]
+        ("22:10", None, "Big Star Jr.", None, "Out"), ("22:10", None, "Good Mate", None, "Questionable"),
+        ("22:10", None, "Some Unknown", None, "Out")]
     clock.league.text = REPORT.replace("Mate, Good Questionable", "Mate, Good Out")
-    clock.to(17, 20)
+    clock.to(17, 25)
     watch.look(team)
-    assert changes(team, "NBA.com")[3:] == [("22:20", "22:05", "Good Mate", "Questionable", "Out")]
+    assert changes(team, "NBA.com")[3:] == [("22:25", "22:10", "Good Mate", "Questionable", "Out")]
     assert team.execute("select max(listed_at) from injury_changes where source='NBA.com'").fetchone() == ("2026-01-20T22:15:00Z",)
 
 
@@ -271,6 +302,11 @@ def test_only_the_live_image_looks_by_itself(con, monkeypatch):
         assert "injury-news" in names()
 
 
+def news(client):
+    said = client.get("/api/news").json()
+    return {"at": said["at"], "wait": said["wait"]}
+
+
 def test_news_is_of_teams_still_to_play(clock, team, monkeypatch):  # noqa: F811
     client = TestClient(app)
     clock.league.code = 500
@@ -279,14 +315,63 @@ def test_news_is_of_teams_still_to_play(clock, team, monkeypatch):  # noqa: F811
     clock.word = "Day-To-Day"
     clock.to(17, 5)
     watch.look(team)
-    assert client.get("/api/news").json() == {"at": None, "wait": False}  # no lines for the game, so nothing to tell
+    assert news(client) == {"at": None, "wait": False}  # no lines for the game, so nothing to tell
     team.execute("insert into prop_events values ('e', '2026-01-21T00:30:00Z', 'Boston Celtics', 'New York Knicks')")
     team.commit()
-    assert client.get("/api/news").json() == {"at": "2026-01-20T22:05:00Z", "wait": False}
+    assert news(client) == {"at": "2026-01-20T22:05:00Z", "wait": False}
     jobs._write("closing", {**jobs.state("closing"), "started": injuries._stamp(clock.now)})
-    assert client.get("/api/news").json()["wait"] is True
+    assert news(client)["wait"] is True
     clock.to(19, 31)
-    assert client.get("/api/news").json()["at"] is None
+    assert news(client)["at"] is None
+
+
+def test_news_says_whose_word_leads(clock, team):  # noqa: F811
+    team.execute("insert into prop_events values ('e', '2026-01-21T00:30:00Z', 'Boston Celtics', 'New York Knicks')")
+    team.commit()
+    client = TestClient(app)
+    assert client.get("/api/news").json()["teams"] == {"BOS": None, "NYK": None}
+    clock.to(17, 10)
+    watch.look(team)
+    said = client.get("/api/news").json()
+    assert said["teams"] == {"BOS": "NBA.com", "NYK": "ESPN"}  # New York has yet to file
+    assert said["league"] == {"asked": "2026-01-20T22:10:00Z", "report": "2026-01-20T22:00:00Z", "code": 200, "stopped": False}
+
+
+def test_asking_for_news_only_reads(clock, team, monkeypatch):  # noqa: F811
+    """No request to anyone, however old the lists, and no wait for a save under way."""
+    team.execute("insert into prop_events values ('e', '2026-01-21T00:30:00Z', 'Boston Celtics', 'New York Knicks')")
+    team.commit()
+    clock.to(18)
+    before = "\n".join(team.iterdump())
+    other = sqlite3.connect(store.db_path(), isolation_level=None)
+    other.execute("begin immediate")
+    began = time.monotonic()
+    assert all(TestClient(app).get("/api/news").status_code == 200 for _ in range(5))
+    assert time.monotonic() - began < 2 < store.WAIT
+    other.execute("rollback")
+    assert clock.asked == [] and clock.league.asked == [] and "\n".join(team.iterdump()) == before
+
+
+def test_a_reload_never_leads_to_another_by_itself(clock, team, monkeypatch):  # noqa: F811
+    """The picks' "news" is at least the "at" that made the page ask, also when the game with the news starts in between."""
+    monkeypatch.setattr(unlined, "regulars", lambda con, night: [])
+    for event, start, home, away in (("e", "2026-01-21T00:30:00Z", "Boston Celtics", "New York Knicks"),
+                                     ("f", "2026-01-21T03:00:00Z", "Denver", "Dallas")):
+        team.execute("insert into prop_events values (?,?,?,?)", (event, start, home, away))
+    team.commit()
+    client = TestClient(app)
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", clock.word)))
+    clock.to(19, 20)
+    watch.look(team)
+    clock.word = "Day-To-Day"
+    clock.to(19, 25)
+    watch.look(team)
+    at = news(client)["at"]
+    assert at == "2026-01-21T00:25:00Z"
+    for minutes in (25, 31):  # before and after Boston starts
+        clock.to(19, minutes)
+        came_with = client.get("/api/picks").json()["news"]
+        assert came_with >= at and not (news(client)["at"] or "") > came_with
 
 
 def test_no_lines_no_models(con, monkeypatch):

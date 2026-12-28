@@ -195,7 +195,7 @@ def moves(night):
 def upcoming():
     """Every line for games still to start, soonest first, best value first within a game."""
     con = store.connect()
-    news = injury_watch.latest(con)  # read first: anything saved after this is news to the page
+    news = injury_watch.newest(con)  # read first: anything saved after this is news to the page
     abbrev, people = names.teams(con), names.players(con)
     season = con.execute("select max(season) from game_logs where source='official'").fetchone()[0]
     rows, updated, injuries_as_of, no_line = [], dict.fromkeys(bets.STATS), None, []

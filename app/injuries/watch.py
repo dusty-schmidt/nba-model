@@ -5,7 +5,7 @@ On a day with games: every 5 minutes from 3 hours before the first start to the 
 rest of the day from 9 AM Eastern. No games, no requests. service.py and official.py hold the limits for everyone who asks.
 
 It only saves lists and what changed on them. Projections are worked out from the saved lists each time a page asks,
-so there is nothing to work out again here. latest() is how an open page can tell that it should ask.
+so there is nothing to work out again here. status() is how an open page can tell that it should ask.
 """
 import contextlib
 import logging
@@ -13,7 +13,8 @@ import threading
 from datetime import datetime, timedelta
 
 from app import jobs, names, store
-from app.injuries import service
+from app.bets import feed
+from app.injuries import official, service
 from app.injuries.official import EASTERN
 
 NEAR = timedelta(hours=3)
@@ -78,10 +79,34 @@ def running():
         stop.set()
 
 
-def latest(con):
-    """When the newest change was saved for a team with a game still to start, or None."""
-    abbrev = names.teams(con)
-    teams = {abbrev.get(side.split()[-1]) for sides in con.execute(
-        "select home, away from prop_events where commence>?", (service._stamp(service.now()),)) for side in sides} - {None}
-    return con.execute(f"select max(saved_at) from injury_changes where team in ({','.join('?' * len(teams))})",
-                       sorted(teams)).fetchone()[0]
+def newest(con):
+    """When the newest change was saved, for any team, or None. What a page's picks came with: it can never be earlier than
+    the "at" of status() that made the page ask, whichever games start in between."""
+    return con.execute("select max(saved_at) from injury_changes").fetchone()[0]
+
+
+def _to_play(con):
+    """{team: the date of its next game}, for the teams with a game still to start."""
+    abbrev, days = names.teams(con), {}
+    for start, *sides in con.execute("select commence, home, away from prop_events where commence>? order by commence desc",
+                                     (service._stamp(service.now()),)):
+        days.update({abbrev.get(side.split()[-1]): feed.game_date(start) for side in sides})
+    days.pop(None, None)
+    return days
+
+
+def status(con):
+    """What an open page asks often, from saved data only: "at", when the newest change was saved for a team still to
+    play; "wait", while closing lines are being saved; "teams", whose word leads for each of them now (service.about), None
+    without a list; and each source's last request with its answer. "stopped": the NBA refused, so not again today."""
+    days = _to_play(con)
+    at = con.execute(f"select max(saved_at) from injury_changes where team in ({','.join('?' * len(days))})", list(days)).fetchone()[0]
+    listed = service.saved(con, {})
+    leads = {team: service.about(listed, team, day) for team, day in days.items()}
+    asked = service.last_asked(con)
+    espn = con.execute("select asked_at, code from espn_requests order by asked_at desc limit 1").fetchone() or (None, None)
+    league = asked["league"] or dict.fromkeys(("asked", "report", "code"))
+    return {"at": at, "wait": jobs.running("closing"),
+            "teams": {team: known and known["source"] for team, known in sorted(leads.items())},
+            "league": {**league, "stopped": official.refused(con, service.now())},
+            "espn": {"asked": espn[0], "code": espn[1]}}

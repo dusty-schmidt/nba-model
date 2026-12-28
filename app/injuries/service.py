@@ -67,6 +67,8 @@ def _utc(stamp):
 def _keep(con, fetched, source, rows, teams, issued=None):
     """Store a list, given as [(team, player, status, the source's own time for it)], and what it changed. `issued` is
     the time of the whole list, where it has one."""
+    if not con.in_transaction:
+        con.execute("begin immediate")  # so that changes are stamped in the order they can be read, whoever saves them
     _keep_changes(con, fetched, source, rows, teams, issued)
     con.executemany(f"insert into {TABLE[source]} (fetched_at, team, player, status) values (?,?,?,?)",
                     [(fetched, *row[:3]) for row in rows] + [(fetched, team, day, FILED) for team, day in sorted(teams.items())])
@@ -96,7 +98,7 @@ def _keep_changes(con, fetched, source, rows, teams, issued):
         name, word, listed = after.get(key, (was[0], None, issued))
         if name and word != was[1]:
             con.execute("insert into injury_changes (saved_at, after, source, listed_at, team, player, was, now) "
-                        "values (?,?,?,?,?,?,?,?)", (fetched, last if both else None, source, listed, team, name, was[1], word))
+                        "values (?,?,?,?,?,?,?,?)", (_stamp(now()), last if both else None, source, listed, team, name, was[1], word))
 
 
 def _wait(con):
@@ -214,10 +216,15 @@ def current(con):
                 _fetch_espn(con)
             except OSError:
                 pass  # logged, and written down for _wait
-            last = _newest_espn(con)
+        last = _newest_espn(con)
         old = not last or last < _stamp(now() - AGAIN_AFTER)
         _fetch_league(con, backup=old and _espn_down(con))
-    people, found = names.players(con), {}
+    return saved(con, names.players(con))
+
+
+def saved(con, people):
+    """current() without asking anyone. Without `people`, no statuses."""
+    last, found = _newest_espn(con), {}
     if last and last >= _stamp(now() - STALE_AFTER):
         found[ESPN] = {"as_of": last, **_list(con, people, ESPN, last)}
     report = _newest_league(con)

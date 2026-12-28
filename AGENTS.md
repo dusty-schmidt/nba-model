@@ -113,8 +113,8 @@ or removing a feature touches one place.
   game days from 8 hours before the first start to the last, otherwise only when ESPN fails, and not again that day after a refusal
   (`injury_requests` has every answer): don't loosen this, and don't retry around it. ESPN's list is asked for at most once in
   5 minutes by all together, less often after failures, and not for an hour after a refusal (`espn_requests`). `injury_changes` has each
-  change on either source with both times. `/api/news` says when the newest one was saved for a team still to play; `/api/picks` has the
-  same as `news`, so a page can tell that its picks are out of date. `history.py` says from the
+  change on either source with both times. `/api/news` reads saved data only and says when the newest one was saved for a team still to play (`at`), whose word
+  leads for each team, and how each source last answered. `/api/picks` has the newest of any team as `news`: a page is out of date when `at` is later. `history.py` says from the
   kept lists who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
   teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.
