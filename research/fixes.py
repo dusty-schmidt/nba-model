@@ -8,6 +8,7 @@ Usage: DATA_DIR=<a copy> python -m research.fixes <teammates' folder> <folder to
   calibrate  said against happened by gap, and chances pulled in
   doubt      players in doubt on the NBA's report: how often they sat, and mixing the chances over who sits
              (needs a fifth argument first: reports=<the archive's folder>)
+  retest     the same on 2026-27, with the sit rate fixed from the seasons before (gaps.md, the retest)
 """
 import bisect
 import collections
@@ -61,7 +62,7 @@ class Bench:
     def tuned(self, t, mean):
         return float(np.mean(self.brier(t, mean)[self.tuning]))
 
-    def compare(self, name, t, mean=None, brier=None, rows=None, base=None, base_brier=None, seasons=SEASONS, partial=()):
+    def compare(self, name, t, mean=None, brier=None, rows=None, base=None, base_brier=None, seasons=SEASONS, partial=(), loss=np.abs):
         """One printed line: the gain over B (or `base`) in both seasons, and whether the rule passes."""
         base = self.B[t] if base is None else base
         was = self.brier(t, base) if base_brier is None else base_brier
@@ -80,6 +81,9 @@ class Bench:
             if mean is not None:
                 off = (np.abs(base - self.Y[t]) - np.abs(mean - self.Y[t]))[k]
                 text += f" abs {off.mean():+.4f}"
+                if loss is not np.abs:
+                    off = (loss(base - self.Y[t]) - loss(mean - self.Y[t]))[k]
+                    text += " sq {:+.4f} [{:+.4f}, {:+.4f}]".format(off.mean(), *interval(self.day[k], off))
                 ok &= off.mean() >= 0 or not judged
             cells.append(text)
         print(f"  {t:4} {name:34} " + " | ".join(cells) + ("  PASS" if ok else ""), flush=True)
@@ -301,6 +305,7 @@ def calibrate(bench, con, keep, means=None):
 REPORTED = ("2024-25", WARM_UP, "2025-10"), SEASONS[0]  # the seasons with saved reports
 FIRST_GUESS = {"Questionable": 0.5, "Probable": 0.1, "Doubtful": 0.9}
 MOST = 3
+CLEAN, SEASON = ("Oct 30-Dec 22", "2026-10-30", "2026-12-23"), ("all 2026-27", "2026-10", "2026-12-27")
 
 
 def sat(lg, reports):
@@ -331,7 +336,12 @@ def rates_by_day(some, days, first):
     return out
 
 
-def doubt(bench, con, keep, folder):
+def known_days(bench, span):
+    return (bench.day >= span[1]) & (bench.day < span[2])
+
+
+def doubt(bench, con, keep, folder, retest=False):
+    judged, shown = ((CLEAN,), (SEASON,)) if retest else (REPORTED, SEASONS[1:])
     from research.replay import Reported, Reports, espn_words, is_out, live_rows
     reports = Reports(con, Path(folder), "60 minutes")
     lg = Reported(con, reports)
@@ -349,6 +359,10 @@ def doubt(bench, con, keep, folder):
     espn_words(con)
     all_days = sorted(set(bench.day.tolist()))
     rates = {w: rates_by_day(found[w], all_days, g) for w, g in FIRST_GUESS.items()}
+    if retest:
+        some = [x[3] for x in found["Questionable"] if x[2] and x[0] < "2026-07"]
+        rates["Questionable"] = dict.fromkeys(all_days, np.mean(some))
+        print(f"sit rate used: {np.mean(some):.3f} of {len(some)}; days scored: {min(bench.day[known_days(bench, SEASON)].tolist())} to {max(bench.day.tolist())}")
     G = live_rows(con, lg, bench.table)
     known = ~np.isnan(G["pts"][:, 0])
     table, gone = bench.table, lg.gone
@@ -431,16 +445,17 @@ def doubt(bench, con, keep, folder):
             now_ = np.nanmean((Q - hit) ** 2, axis=1)
             tag = " (primary)" if m == "questionable" else ""
             mixed = np.where(same[m], plain, mean[m])
-            bench.compare(f"mixed, {m}{tag}", t, mixed, brier=now_, base=plain, base_brier=was, rows=known, seasons=REPORTED, partial=SEASONS[1:])
+            bench.compare(f"mixed, {m}{tag}", t, mixed, brier=now_, base=plain, base_brier=was, rows=known, seasons=judged, partial=shown, loss=np.square if retest else np.abs)
             bench.compare(f"mixed, {m}: teammate in doubt", t, mixed, brier=now_, base=plain, base_brier=was, rows=known & ~same[m],
-                          seasons=REPORTED, partial=SEASONS[1:])
+                          seasons=judged, partial=shown, loss=np.square if retest else np.abs)
         k = np.flatnonzero(near)
-        for season, low, high in (*REPORTED, SEASONS[1]):
+        for season, low, high in (*judged, *shown):
             s = k[(bench.day[k] >= low) & (bench.day[k] < high)]
             if len(s):
                 print(f"       {t} with one Questionable, {season}: actual less projected {np.mean(bench.Y[t][s] - plain[s]):+.3f}; "
+                      f"with the mix {np.mean((bench.Y[t] - np.where(same['questionable'], plain, mean['questionable']))[s]):+.3f}; "
                       f"mean change in P(over) {np.nanmean((kept[t, 'questionable'] - chance)[s]):+.3f}")
-    save(keep, "doubt", kept)
+    save(keep, "retest" if retest else "doubt", kept)
 
 
 def chances_at(bench, t, ks, means, month):
@@ -458,8 +473,8 @@ def main(base, keep, steps):
     bench, con = Bench(base), store.connect()
     folder = next((x.split("=", 1)[1] for x in steps if x.startswith("reports=")), None)
     for step in (x for x in steps if "=" not in x):
-        if step == "doubt":
-            doubt(bench, con, keep, folder)
+        if step in ("doubt", "retest"):
+            doubt(bench, con, keep, folder, step == "retest")
             continue
         {"minutes": minutes, "opponent": opponent, "calibrate": calibrate}[step](bench, con, keep)
 

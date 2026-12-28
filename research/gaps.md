@@ -195,3 +195,30 @@ Shown besides, deciding nothing: how often each word sat in 2026-27; Questionabl
 
 **Live meaning, after that:** on days with both lists, what the NBA's report said of the players ESPN had as Day-To-Day, and how many of them sat. Passing on the NBA's words does not by itself allow
 using the rate on ESPN's.
+
+## The retest's results (2026-12-27, 8:22 PM ET): it does not pass
+
+Sit rate used: 46.0% of 1,489. 6,324 player-games on the decision dates, 710 of them with a teammate Questionable (15+ minutes); 8,050 and 885 over the whole season.
+
+| stat | Brier gain, Oct 30 to Dec 22 | squared error | absolute error | whole season, Brier | rule |
+|---|---|---|---|---|---|
+| pts | +0.00024 [-0.00002, +0.00053] | +0.034 | -0.0006 | +0.00014 [-0.00007, +0.00039] | fail |
+| reb | +0.00011 [-0.00009, +0.00032] | +0.002 | -0.0009 | +0.00007 [-0.00011, +0.00025] | fail |
+| ast | +0.00008 [-0.00007, +0.00024] | +0.003 | -0.0007 | +0.00001 [-0.00014, +0.00015] | fail |
+
+Points missed narrowly, with a gain close to last season's (+0.00028): not shown, not disproved. With a teammate Questionable the live method was 0.36 points too low on the decision dates and the mix 0.01 too high;
+over the whole season 0.10 too low and 0.26 too high. Questionable players sat less this season: 33% of 153, against 49% and 41% (28+ minutes: 28%). The rate falls each season, so a fixed 46% may be too much.
+
+The names corrected in this run change little: Sarr and Carrington in the sit rate, and four players who rarely play.
+
+## ESPN's words against the league's (`research/espn_words.py`)
+
+13 games on December 25 and 26 have both the NBA's report 60+ minutes before tip-off and an ESPN list saved up to 6 hours before that. Small, and it changes with the age of the saved list:
+
+- **ESPN's Day-To-Day is not Questionable.** Of 13 so listed, the league had 3 Available, 2 Probable, 2 Questionable, 1 Doubtful, 3 Out and 2 not on its report; 7 sat. Two of the three Out were
+  regulars (Anthony Davis 35 minutes, Kyshawn George 34), counted as playing by the live app; ESPN's list was an hour older.
+- **ESPN's Out is sometimes wrong too:** 6 of 83 were Available or Questionable on the league's report, and all 6 played (four of them averaging 24 to 30 minutes). ESPN's list was 7 to 157 minutes older.
+- **The league's Out was right every time:** 98 of 98 sat. So, in the larger record above, did 100% of Out and 98% to 100% of Doubtful.
+
+So the better step is probably not a sit rate but the source: read the league's report first near tip-off and ESPN when it fails, the reverse of today. `app/injuries` has both. Not tested against projections
+here: the replay on past games already uses the league's words, and there are too few days with ESPN's lists to score the difference.
