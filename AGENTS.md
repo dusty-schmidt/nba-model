@@ -97,6 +97,10 @@ or removing a feature touches one place.
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines, and a third who takes only the value
   picks the line then clearly moved toward, at the later line and price (`moved_to`).
+- `app/bets/blend.py`: the chance shown, and value, are the model's chance mixed with DraftKings' own from the same line
+  (`research/blend.md`). Projections must never see a line: `tests/test_blend.py` has the database refuse them every betting table.
+  `prop_blends` keeps the new picks with what they were made of; `prop_picks` stays the model alone and still chooses the closing saves.
+  The weight is not to be tuned by hand: the note says when it may move.
 - `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
   show only: `research/README.md` has what they are worth to the projections.

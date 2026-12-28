@@ -23,7 +23,7 @@ from datetime import datetime, timedelta
 
 from app import jobs, store
 from app.bets import feed, watch
-from app.bets.service import STATS, VALUE
+from app.bets.service import STATS, RAW_VALUE
 from app.config import settings
 
 MODES = ("off", "all", "value", "mixed", "budget")
@@ -48,7 +48,7 @@ def _values(con):
     return con.execute(
         "select max(k.gap) best, k.event_id, k.stat, l.commence from prop_picks k join "
         "(select event_id, max(commence) commence from prop_lines group by 1) l using(event_id) "
-        "where k.gap >= ? and k.excluded is null group by 2, 3 order by best desc", (VALUE,)).fetchall()
+        "where k.gap >= ? and k.excluded is null group by 2, 3 order by best desc", (RAW_VALUE,)).fetchall()
 
 
 def _chosen(con, game):

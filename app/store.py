@@ -108,6 +108,25 @@ CREATE TABLE IF NOT EXISTS prop_events (
     home TEXT NOT NULL,
     away TEXT NOT NULL
 );
+-- What the blended chance (app/bets/blend.py) said about the same lines as prop_picks, from the night it went live. raw, book
+-- and chance are of `side`, which can be the other one than in prop_picks. prop_picks stays the model alone.
+CREATE TABLE IF NOT EXISTS prop_blends (
+    event_id TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    player TEXT NOT NULL,
+    seen TEXT NOT NULL,
+    side TEXT NOT NULL,
+    line REAL NOT NULL,
+    price INTEGER NOT NULL,
+    raw REAL NOT NULL,
+    book REAL NOT NULL,
+    chance REAL NOT NULL,
+    gap REAL NOT NULL,
+    weight REAL NOT NULL,
+    method TEXT NOT NULL,
+    recorded TEXT NOT NULL,
+    PRIMARY KEY (event_id, stat, player)
+);
 CREATE TABLE IF NOT EXISTS prop_picks (
     event_id TEXT NOT NULL,
     stat TEXT NOT NULL,

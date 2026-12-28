@@ -49,6 +49,9 @@ class History:
                 now = about(fresh, team, day, moment)
                 if not now:  # neither list speaks for the team
                     continue
+                if times and times[-1] == at:  # both lists were read in the same second: one step
+                    known[-1] = now["status"]
+                    continue
                 times.append(at)
                 known.append(now["status"])
             self._known[team, day] = times, known

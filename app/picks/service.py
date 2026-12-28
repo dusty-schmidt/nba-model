@@ -50,9 +50,7 @@ def _sides(bet, prices, line, first):
             continue
         out[side] = {"price": price}
         if bet:
-            chance = bet["chance"] if side == bet["side"] else round(1 - bet["chance"], 3)
-            gap = bet["gap"] if side == bet["side"] else round(chance - bets.break_even(price), 3)
-            out[side].update(chance=chance, need=round(bets.break_even(price), 3), gap=gap)
+            out[side].update(bet["sides"][side])  # chance, need, gap, value, and what the chance is mixed from: model and book
         if first:
             was, old = first["line"], first[side]
             out[side]["was"] = {"line": was, "price": old}
@@ -68,7 +66,7 @@ def _night(con, stat, night, abbrev, people):
     why = {(u["name"], u["line"]): u["why"] for u in found["unrated"]}
     firsts = feed.first_lines(con, stat, {row[0] for row in lines})
     kept = {(e, p): (side, was) for e, p, side, was in con.execute(
-        "select event_id, player, side, line from prop_picks where stat=? and gap >= ?", (stat, bets.VALUE))}
+        f"select event_id, player, side, line from {bets.SHOWN} where stat=?", (stat,))}
     rows = []
     for event, seen, tip, home, away, player, line, over, under in lines:
         bet = rated.get((event, player, line))
@@ -154,10 +152,18 @@ def moves(night):
         new[stat] += list(by) == [at]
     out = {"at": at, "new": new, "first": dict.fromkeys(("toward", "away", "same"), 0),
            "last": dict.fromkeys(("toward", "away", "same"), 0), "gone": 0, "saved_between": 0, "picks": []}
-    for event, stat, player, seen, side, line, price in con.execute(
-            "select event_id, stat, player, seen, side, line, price from prop_picks "
-            f"where event_id in ({','.join('?' * len(events))}) and gap >= ? and seen < ? order by player",
-            (*events, bets.VALUE, at)):
+    # One night can have picks of two methods, on the day the blend goes live: only the newer ones count, the rest are "left_out".
+    methods = [m for (m,) in con.execute(
+        f"select distinct method from {bets.SHOWN} where event_id in ({','.join('?' * len(events))})", events)]
+    out["method"] = next((m for m in sorted(methods, key=lambda m: m == bets.ALONE)), None)
+    out["left_out"] = 0
+    for event, stat, player, seen, side, line, price, method in con.execute(
+            f"select event_id, stat, player, seen, side, line, price, method from {bets.SHOWN} "
+            f"where event_id in ({','.join('?' * len(events))}) and seen < ? order by player", (*events, at)):
+        if method != out["method"]:
+            out["left_out"] += 1
+            continue
+
         def saved(when):
             """The pick's side as saved then: the line nearest the pick's, if several were up."""
             up = [(n, p) for n, *prices in lines.get((event, stat, player), {}).get(when, ())
@@ -213,6 +219,6 @@ def upcoming():
         r["values"] = {"season": [g["value"] for g in this], "last10": [g["value"] for g in games[:10]]}
         r["recent"] = [{k: g[k] for k in ("date", "opp", "ha", "value")} for g in games[:10]]
     rows.sort(key=lambda r: (r["tip"], r["event"], -max((s.get("gap", -1) for s in r["sides"].values()), default=-1)))
-    return {"now": feed.stamp(feed.now()), "season": season, "value": bets.VALUE, "updated": updated,
+    return {"now": feed.stamp(feed.now()), "season": season, "value": bets.blend.VALUE, "updated": updated,
             "update": update(con), "injuries_as_of": injuries_as_of,
             "no_line": no_line, "rows": rows}

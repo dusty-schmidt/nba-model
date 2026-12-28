@@ -48,7 +48,7 @@ def test_the_other_side_is_named_where_it_has_the_value(two):
     assert (one["out"]["value"], one["out"]["other_side"]) == (False, "over")
     two.con.execute("update prop_lines set over_price=null")
     two.con.commit()
-    assert two.bet()["ifs"][0]["out"]["other_side"] is None  # no price, no bet
+    assert service.best("reb", "2026-01-20")["bets"] == []  # one price: no blended value at all
 
 
 def test_a_doubtful_teammate_is_counted_out_and_the_same_two_numbers_swap_places(two):

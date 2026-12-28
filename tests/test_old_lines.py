@@ -70,7 +70,7 @@ def test_a_teammate_ruled_out_makes_the_line_old_until_a_newer_one(night):
     night.at(20)
     night.listed(mate="Out")
     bet = night.bet()
-    assert bet["gap"] >= service.VALUE and not bet["value"]
+    assert bet["gap"] >= service.blend.VALUE and not bet["value"]
     assert bet["old"] == "line saved at 5:10 PM ET, before Austin Reaves was listed as Out (between 5:00 and 5:20 PM ET)"
     assert bet["reasons"][0] == bet["notes"][0] == bet["old"]
     assert bet["news"] == [{"name": "Austin Reaves", "was": None, "now": "Out", "after": "2026-01-20T22:00:00Z",
