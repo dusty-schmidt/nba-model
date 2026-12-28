@@ -197,7 +197,7 @@ def test_update_reads_the_injury_list_first_and_goes_on_without_it(night, client
     real = service.projections.project_many
     monkeypatch.setattr(service.injuries, "current", current)
     monkeypatch.setattr(service.projections, "project_many", lambda *a: (monkeypatch.setattr(
-        service.injuries, "current", lambda con: None), real(*a))[1])
+        service.injuries, "current", lambda con: {}), real(*a))[1])
     feed._done.clear()
     assert len(bets(client)["bets"]) == 1
     assert asked == [0]  # before the first odds request, and no more odds requests than before

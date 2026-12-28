@@ -62,5 +62,6 @@ def lines():
         "jobs": {name: jobs.state(name) for name in jobs.NAMES},
         "unsaved": len(feed.held()),
         "unmatched": injuries.unmatched(con),
+        "injuries": injuries.last_asked(con),
         "moved": {stat: bets.moved(con, stat) for stat in bets.STATS},
         "days": _days(found), "saves": found[:-RECENT - 1:-1]}

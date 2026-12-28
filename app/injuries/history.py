@@ -1,25 +1,17 @@
-"""Which players' status changed after a moment, such as when a line was saved, from the lists kept in injury_lists.
+"""Which players' status changed after a moment, such as when a line was saved, from the lists that are kept.
 
 A list's time is when it was fetched, not when the news broke. So a change has two times: `after`, the last list
 without it, and `by`, the first list with it. A line saved between the two may be older than the news, and is taken to be.
 """
 import bisect
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime
 
 from app import names
-from app.injuries.service import FILED, is_out
-
-ESPN = "ESPN"
-LEADS_FOR = timedelta(hours=1)  # how long the league's word on a team stands before ESPN's list
+from app.injuries.service import ESPN, FILED, LEAGUE, STALE_AFTER, about, is_out
 
 
 def _time(stamp):
     return datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-
-
-def _day(stamp):
-    return _time(stamp).astimezone(ZoneInfo("America/New_York")).date().isoformat()
 
 
 class History:
@@ -27,38 +19,38 @@ class History:
 
     def __init__(self, con, since):
         people, self._lists = names.players(con), {}
-        first = con.execute("select max(fetched_at) from injury_lists where source=? and fetched_at<=?",
-                            (ESPN, since)).fetchone()[0] or since
-        first = min(first, (_time(since) - LEADS_FOR).strftime("%Y-%m-%dT%H:%M:%SZ"))  # a report that still leads
-        for at, source, team, name, word in con.execute(
-                "select fetched_at, source, team, player, status from injury_lists where fetched_at>=? "
-                "order by fetched_at", (first,)):
-            teams, words = self._lists.setdefault((at, source), (set(), {}))
+        first = con.execute("select max(fetched_at) from injury_lists where fetched_at<=?", (since,)).fetchone()[0] or since
+        first = min(first, (_time(since) - STALE_AFTER).strftime("%Y-%m-%dT%H:%M:%SZ"))  # a report still in use
+        for at, issued, source, team, name, word in con.execute(
+                "select fetched_at at, fetched_at, ?, team, player, status from injury_lists where fetched_at>=? "
+                "union all select fetched_at, report, ?, team, player, status from injury_reports "
+                "join injury_requests on asked_at=fetched_at where fetched_at>=? order by at", (ESPN, first, LEAGUE, first)):
+            found = self._lists.setdefault((at, source), {"as_of": issued, "teams": {}, "status": {}})
             if word == FILED:
-                teams.add(team)
+                found["teams"][team] = name  # the date of its game, on the league's
             elif len(ids := people.get(names.plain(name), [])) == 1:  # as service.py: never pick the wrong one
-                words[ids[0]] = team, word
+                found["status"][ids[0]] = team, word
         self._known = {}
 
     def _words(self, team, day):
-        """([when], [{player: word}]): what was known for the team's game that day, after each list. The league's
-        report for that day comes before ESPN's list while it is new, player by player, as the projections read them."""
+        """([when], [{player: word}]): what was known for the team's game that day, after each list, by the same
+        rule the projections go by (service.about)."""
         if (team, day) not in self._known:
-            times, known, espn, league = [], [], None, None
-            for (at, source), (teams, words) in self._lists.items():
-                if source == ESPN:
-                    espn = {p: word for p, (_, word) in words.items()}
-                elif team in teams and _day(at) == day:
-                    league = at, {p: word for p, (_, word) in words.items()}
-                else:
+            times, known, listed = [], [], {}
+            for (at, source), found in self._lists.items():
+                if source == LEAGUE and found["teams"].get(team) != day and (
+                        LEAGUE not in listed or listed[LEAGUE]["teams"].get(team) != day):
+                    continue  # it says nothing of this game, and neither did the one before
+                listed[source] = found
+                if ESPN not in listed:  # a report alone says nothing of the players it leaves out
                     continue
-                if espn is None:  # a report alone says nothing of the players it leaves out
+                moment = _time(at)
+                fresh = {s: f for s, f in listed.items() if s == ESPN or moment - _time(f["as_of"]) <= STALE_AFTER}
+                now = about(fresh, team, day, moment)
+                if not now:  # neither list speaks for the team
                     continue
-                now = dict(espn)
-                if league and _time(at) - _time(league[0]) <= LEADS_FOR:
-                    now.update(league[1])
                 times.append(at)
-                known.append({p: word for p, word in now.items() if word != "Available"})
+                known.append(now["status"])
             self._known[team, day] = times, known
         return self._known[team, day]
 

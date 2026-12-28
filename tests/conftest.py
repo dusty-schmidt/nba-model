@@ -18,7 +18,7 @@ def no_injury_list(monkeypatch):
         raise OSError("no network in tests")
 
     monkeypatch.setattr(injuries, "_get", unreachable)
-    monkeypatch.setattr(injuries.official, "newest", lambda now: unreachable())
+    monkeypatch.setattr(injuries.official, "_get", lambda url: unreachable())
     injuries._failed.clear()
     monkeypatch.setattr(gamelines, "_get", lambda night: unreachable())
     gamelines._failed.clear()

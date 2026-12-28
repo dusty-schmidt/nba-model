@@ -94,10 +94,13 @@ or removing a feature touches one place.
 - `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
   show only: `research/README.md` has what they are worth to the projections.
-- `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
-  fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
-  in `injury_lists`. With neither, projections ignore absences rather than guess. `history.py` says from those lists
-  who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
+- `app/injuries/`: the NBA's official report (`official.py`) for each team that has filed for today's game, ESPN's
+  list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched
+  when a card needs it and by the daily pull; every copy is kept, ESPN's in `injury_lists` and the reports in `injury_reports`. With neither, projections ignore
+  absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together: on
+  game days from 8 hours before the first start to the last, otherwise only when ESPN fails, and not again that day after a refusal
+  (`injury_requests` has every answer): don't loosen this, and don't retry around it. `history.py` says from the
+  kept lists who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
   teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each

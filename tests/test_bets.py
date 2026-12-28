@@ -232,9 +232,9 @@ def test_who_is_unsure_and_games_missed_come_from_the_store(league, client, web,
                                            "home_away": "H", "opponent": "BOS", "minutes": float(mins), "pts": 20, "reb": 8, "ast": 5, "fg3m": 1})
     team_games(league, 700, *days)
     seen(monkeypatch, league)
-    monkeypatch.setattr(projections.injuries, "current", lambda con: {
-        "as_of": "2026-01-20T12:00:00Z", "source": "ESPN", "teams": {"LAL", "LAC"},
-        "status": {11: "Day-To-Day", 14: "Day-To-Day", 15: "Day-To-Day", 12: "Day-To-Day"}})
+    words = {11: "Day-To-Day", 14: "Questionable", 15: "Day-To-Day", 12: "Day-To-Day"}
+    monkeypatch.setattr(projections.injuries, "about", lambda listed, team, day: {
+        "as_of": "2026-01-20T12:00:00Z", "source": "ESPN", "status": words})
     web.odds["e1"] = odds(("Luka Doncic", 8.5, -110, -110))
-    assert reasons(client) == ["day-to-day, counted as playing", "Big Role is day-to-day and counted as playing",
+    assert reasons(client) == ["day-to-day, counted as playing", "Big Role is questionable and counted as playing",
                                "back for 2 games after missing 4 of the last 10", "13 games of history"]
