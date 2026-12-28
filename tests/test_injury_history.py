@@ -50,8 +50,8 @@ def test_coming_back_counts_and_smaller_changes_do_not(lists):
     lists("18:20", {A: "Day-To-Day", C: "Day-To-Day", B: "Doubtful"})
     lists("18:40", {C: "Day-To-Day", B: "Out"})
     assert changes(lists, "18:01", (A, B, C)) == [
-        (A, "Out", None, "18:00", "18:20", True),  # when he stopped counting as out, not when he left the list
-        (B, "Day-To-Day", "Out", "18:00", "18:20", True),
+        (A, "Out", "Day-To-Day", "18:00", "18:20", True),  # his words at the change, not that he has since left the list
+        (B, "Day-To-Day", "Doubtful", "18:00", "18:20", True),
         (C, None, "Day-To-Day", "18:00", "18:20", False)]
 
 

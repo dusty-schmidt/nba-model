@@ -63,21 +63,23 @@ class History:
         return self._known[team, day]
 
     def changes(self, team, day, players, since):
-        """For each of the players whose word is not what it was at `since`: {"pid", "was", "now", "after", "by",
-        "counts"}, where "counts" says whether he went from counted as playing to counted as out or back. A
-        change that was undone is none. Nothing without a list from before `since`."""
+        """For each of the players whose word is not what it was at `since`: {"pid", "after", "was", "by", "now",
+        "latest", "counts"}. "counts" says whether he went from counted as playing to counted as out, or back; then
+        the times are of that change, "was" and "now" are his words on those two lists, and "latest" is his newest.
+        A change that was undone is none. Nothing without a list from before `since`."""
         times, known = self._words(team, day)
         start = bisect.bisect_right(times, since) - 1
         if start < 0:
             return []
         found = []
         for p in players:
-            was, now = known[start].get(p), known[-1].get(p)
-            if was == now:
+            first, latest = known[start].get(p), known[-1].get(p)
+            if first == latest:
                 continue
-            counts = is_out(was) != is_out(now)
+            counts = is_out(first) != is_out(latest)
             k = len(known) - 1  # back to the first list that says what the newest does
-            while (is_out(known[k - 1].get(p)) == is_out(now)) if counts else (known[k - 1].get(p) == now):
+            while (is_out(known[k - 1].get(p)) == is_out(latest)) if counts else (known[k - 1].get(p) == latest):
                 k -= 1
-            found.append({"pid": p, "was": was, "now": now, "after": times[k - 1], "by": times[k], "counts": counts})
+            found.append({"pid": p, "after": times[k - 1], "was": known[k - 1].get(p), "by": times[k],
+                          "now": known[k].get(p), "latest": latest, "counts": counts})
         return found

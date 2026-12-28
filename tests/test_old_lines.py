@@ -73,7 +73,7 @@ def test_a_teammate_ruled_out_makes_the_line_old_until_a_newer_one(night):
     assert bet["old"] == "line saved at 5:10 PM ET, before Austin Reaves was listed as Out (between 5:00 and 5:20 PM ET)"
     assert bet["reasons"][0] == bet["notes"][0] == bet["old"]
     assert bet["news"] == [{"name": "Austin Reaves", "was": None, "now": "Out", "after": "2026-01-20T22:00:00Z",
-                            "by": "2026-01-20T22:20:00Z", "counts": True}]
+                            "by": "2026-01-20T22:20:00Z", "latest": "Out", "counts": True}]
     night.at(30)
     night.line(6.5)
     assert night.bet()["value"] and night.bet()["old"] is None
@@ -89,6 +89,19 @@ def test_his_own_return_and_a_teammates_after_a_long_absence_count_too(night):
     night.listed(luka="Day-To-Day")
     old = night.bet()["old"]
     assert "Luka Dončić went from Out to Day-To-Day" in old and "Austin Reaves came off the injury list" in old
+
+
+def test_the_words_belong_to_the_times_given(night):
+    night.listed(mate="Out")
+    night.at(5)
+    night.line()
+    night.at(20)
+    night.listed(mate="Day-To-Day")
+    night.at(40)
+    night.listed()
+    bet = night.bet()
+    assert "Austin Reaves went from Out to Day-To-Day (between 5:00 and 5:20 PM ET)" in bet["old"]
+    assert bet["news"][0]["latest"] is None
 
 
 def test_smaller_changes_are_told_and_take_nothing_away(night):
