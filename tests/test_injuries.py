@@ -403,3 +403,11 @@ def test_the_report_tells_of_a_name_nobody_has(league, team, monkeypatch):
     monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
     injuries.current(team)
     assert injuries.unmatched(team) == [{"team": "BOS", "name": "Some Unknown", "status": "Out"}]
+
+
+def test_a_report_never_stands_in_for_espns_whole_list(league, team, monkeypatch):
+    """The shadow log's frozen code, and any older version, take the newest rows of injury_lists as every team's."""
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    injuries.current(team)
+    assert team.execute("select distinct source from injury_lists").fetchall() == [("ESPN",)]
+    assert team.execute("select count(*) from injury_reports").fetchone()[0] == 4

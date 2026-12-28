@@ -32,7 +32,11 @@ everything else.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
-- Filter by game, market, player or team, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- Filter by game, market, player or team, line move, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- The badge on a row says how the line has moved since it was **first saved**: filled green with arrows meeting is
+  **toward** the pick, a red outline with arrows parting is **away**. Beside it is the change, "8.5 → 7.5", or the price
+  when only that moved. No badge means it hasn't moved or was saved only once; open the player to see which. With
+  **All lines** it is about the side shown. **Any line move** keeps only the lines that went one way.
 - Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
   where it is **now** at that side's price, who is out, and the last 10 results.
 - Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
@@ -47,7 +51,10 @@ everything else.
   players have no type yet, so they get all players. The points and rebounds projections have a small opponent
   adjustment; assists and threes have none, because
   adding one did not reliably make them more accurate.
-- A pick is the same as on **Best bets**: value of 3 or more. Points and threes show up only after
+- **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
+  saved, it stops counting as a pick until a newer line is saved. It stays under **All lines** and says who changed and
+  between which two injury lists. If the change is undone, the line counts again. Picks already made are not touched.
+- A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 
 ## Admin
@@ -107,7 +114,7 @@ These are for information. The model has no tested edge on spreads or totals, an
 
 | On the card | Meaning |
 |---|---|
-| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it |
+| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it. A line older than a change in who plays doesn't count either, whatever its value |
 | model 57% | How often the model thinks this bet wins |
 | needs 52% | How often it must win to break even at that price |
 | projects 8.4 | The model's average for that game |
@@ -154,7 +161,7 @@ all lines**.
 
 ### Betting blind
 
-Under the scorecard, two made-up bettors put $10 on every line saved: one always takes the over, one
+Under the scorecard, two made-up bettors put 1 unit (one bet of the same size) on every line saved: one always takes the over, one
 always the under. They show whether unders really do better, and whether the model adds anything. A third,
 **model + market**, bets only the model's value picks that DraftKings' line then moved toward.
 
@@ -163,7 +170,8 @@ always the under. They show whether unders really do better, and whether the mod
 - **W-L-ret** is won, lost and returned (sat out, or landed exactly on the line).
 - Compare **model's unders** with **every under**. If the model's don't win by more, it is only finding
   the lean toward unders, not better bets. The same goes for overs.
-- One of them beating the other is not a profit: look at the dollars, and at won against needed.
+- **Units** is each bettor's own profit or loss: +5.0 means up five bets. One bettor doing better than another is not a
+  profit, so the gap between them is never shown.
 - **model + market** waits for a clear move toward the pick: the number changed that way, or DraftKings' own
   chance of it (without its cut) rose 3 points or more. It bets at the line and price saved after the move, which
   are usually worse than the first ones, and keeps the bet if the line moves back. Only lines saved before the

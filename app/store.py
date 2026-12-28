@@ -79,6 +79,15 @@ CREATE TABLE IF NOT EXISTS injury_lists (
     status TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_injury_lists ON injury_lists(fetched_at);
+-- What the NBA's reports said, apart from ESPN's lists: whoever reads injury_lists takes its newest as covering every
+-- team, and a report covers those that have filed. fetched_at is when it was asked for (injury_requests).
+CREATE TABLE IF NOT EXISTS injury_reports (
+    fetched_at TEXT NOT NULL,
+    team TEXT NOT NULL,
+    player TEXT NOT NULL,  -- on a team's 'team covered' row, the date of the game it has filed for
+    status TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_injury_reports ON injury_reports(fetched_at);
 -- Every request for the NBA's report, by any process: code is the host's answer, 0 for none, null while waiting.
 CREATE TABLE IF NOT EXISTS injury_requests (
     asked_at TEXT PRIMARY KEY,

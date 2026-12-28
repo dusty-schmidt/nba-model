@@ -1,7 +1,7 @@
 """injuries: who is listed as out, right now: the NBA's own report for a team that has filed for today's
 game, otherwise ESPN. research/README.md: the league's word was right more often at equal times.
 
-Every list fetched is kept in injury_lists, so it can later be checked against who really sat
+Every list fetched is kept, ESPN's in injury_lists and the NBA's in injury_reports, so it can later be checked against who really sat
 out. A list is only used while fresh: research/README.md shows a wrong idea of who is out makes
 projections worse than none.
 """
@@ -19,10 +19,11 @@ AGAIN_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(hours=2)
 LEADS_FOR = timedelta(hours=1)
 ESPN, LEAGUE = "ESPN", "NBA.com"
+TABLE = {ESPN: "injury_lists", LEAGUE: "injury_reports"}
 OUT = {"out", "doubtful", "suspension"}
 UNSURE = {"day-to-day", "questionable"}  # counted as playing
 
-FILED = "team covered"  # a row for each team the list speaks for; for the NBA's, `player` is the date of its game
+FILED = "team covered"  # a row for each team the list speaks for; in injury_reports its `player` is the date of the game
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -50,9 +51,8 @@ def _espn(con):
 
 
 def _keep(con, fetched, source, rows, teams):
-    con.executemany("insert into injury_lists (fetched_at, source, team, player, status) values (?,?,?,?,?)",
-                    [(fetched, source, *row) for row in rows]
-                    + [(fetched, source, team, day, FILED) for team, day in sorted(teams.items())])
+    con.executemany(f"insert into {TABLE[source]} (fetched_at, team, player, status) values (?,?,?,?)",
+                    [(fetched, *row) for row in rows] + [(fetched, team, day, FILED) for team, day in sorted(teams.items())])
     con.commit()
 
 
@@ -82,7 +82,7 @@ def _fetch_league(con, backup=False):
 
 
 def _newest_espn(con):
-    return con.execute("select max(fetched_at) from injury_lists where source=?", (ESPN,)).fetchone()[0]
+    return con.execute("select max(fetched_at) from injury_lists").fetchone()[0]
 
 
 def _newest_league(con):
@@ -103,7 +103,7 @@ def fetch(con):
 def _list(con, people, source, fetched):
     status, teams = {}, {}
     for team, name, word in con.execute(
-            "select team, player, status from injury_lists where fetched_at=? and source=?", (fetched, source)):
+            f"select team, player, status from {TABLE[source]} where fetched_at=?", (fetched,)):
         if word == FILED:
             teams[team] = name
             continue
@@ -134,20 +134,22 @@ def current(con):
     return found
 
 
-def about(listed, team, day):
+def about(listed, team, day, at=None):
     """What is known for a team's game that day: {"source" that leads, "as_of", "status": {player id: word}}, or None.
     The league's report leads for today's game once the team has filed, and for any day when ESPN has no list. Once it
     is over LEADS_FOR old, a newer ESPN list leads instead. Where both list a player the leader's word counts; a player
-    only one of them lists keeps its word, and "available" on the leader's clears him. Untested: see HANDOVER.md."""
+    only one of them lists keeps its word, and "available" on the leader's clears him. Untested: see HANDOVER.md.
+    With `at`, what was known then: history.py gives the lists of that moment."""
+    at = at or now()
     espn, league = listed.get(ESPN), listed.get(LEAGUE)
     if league and league["teams"].get(team) != day:
         league = None
-    if league and espn and day != now().astimezone(official.EASTERN).date().isoformat():
+    if league and espn and day != at.astimezone(official.EASTERN).date().isoformat():
         league = None
     if not (espn or league):
         return None
     order = [(LEAGUE, league), (ESPN, espn)]
-    if league and espn and league["as_of"] < min(espn["as_of"], _stamp(now() - LEADS_FOR)):
+    if league and espn and league["as_of"] < min(espn["as_of"], _stamp(at - LEADS_FOR)):
         order.reverse()
     order = [(source, given) for source, given in order if given]
     status = {}
@@ -167,8 +169,7 @@ def unmatched(con):
     found = {}
     for source, fetched in ((ESPN, espn), (LEAGUE, report and report[0])):
         for team, name, word in con.execute(
-                "select team, player, status from injury_lists where fetched_at=? and source=? and status != ?",
-                (fetched, source, FILED)):
+                f"select team, player, status from {TABLE[source]} where fetched_at=? and status != ?", (fetched, FILED)):
             if len(people.get(names.plain(name), [])) > 1 or names.plain(name) not in known:
                 found[team, names.plain(name)] = {"team": team, "name": name, "status": word}
     return [found[key] for key in sorted(found)]

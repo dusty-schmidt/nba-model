@@ -4,23 +4,29 @@ the chance its price needs to break even.
 A player is rated only when the store has their team in the game the line is for. Others are
 listed as unrated, never guessed.
 """
-from datetime import date, timedelta
+import logging
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from app import names, store
 from app.bets import feed
 from app.config import settings
 from app.gamelines import service as gamelines
 from app.injuries import service as injuries
+from app.injuries.history import History
 from app.projections import service as projections
 
 STATS = tuple(feed.MARKETS)
-VALUE = 0.03  # a smaller gap is within the model's error; the page uses the same figure
+VALUE = 0.03  # a smaller gap is within the model's error; the pages go by a bet's "value", which asks more
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
 MISSED, BACK = 3, 3  # of the last 10 games, and games since
 FRESH = timedelta(hours=1)  # a pick is only kept while its line is this new, never after the fact
 FEW_GAMES = 30
 NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
+NAMED = 2  # status changes told in words, the biggest first; all of them are in the bet's "news"
+
+log = logging.getLogger(__name__)
 
 
 def break_even(price):
@@ -102,6 +108,41 @@ def _reasons(res):
     return found
 
 
+def _clock(stamp):
+    """4:08 PM ET, with the day when it isn't today."""
+    then, today = (m.astimezone(ZoneInfo("America/New_York")) for m in (
+        datetime.fromisoformat(stamp.replace("Z", "+00:00")), feed.now()))
+    day = "" if then.date() == today.date() else f"{then:%b} {then.day}, "
+    return f"{day}{then:%I:%M %p} ET".lstrip("0").replace(", 0", ", ")
+
+
+def _change(c):
+    what = "came off the injury list" if not c["now"] else f"was listed as {c['now']}" if not c["was"] else \
+        f"went from {c['was']} to {c['now']}"
+    after, by = _clock(c["after"]), _clock(c["by"])
+    if after[-5:] == by[-5:] and "," not in after + by:  # "between 4:08 and 4:23 PM ET"
+        after = after[:-6]
+    return f"{c['name']} {what} (between {after} and {by})"
+
+
+def _news(history, bet, res, seen):
+    """What changed on the injury lists since the bet's line was saved, for him and his 15+ minute teammates. If
+    one of them went from counted as playing to counted as out, or back, the line is older than what the projection
+    knows: it is no value until a newer one is saved."""
+    people = {res["pid"]: res["name"], **res["mates"]}
+    bet["news"] = [{"name": people[c.pop("pid")], **c}
+                   for c in history.changes(res["team"], res["next"]["date"], people, seen)]
+    old, rest = ([c for c in bet["news"] if c["counts"] is counts] for counts in (True, False))
+    bet["old"], bet["value"] = None, bet["gap"] >= VALUE and not old
+    said = []
+    if old:
+        more = f", and {len(old) - NAMED} more changed" if len(old) > NAMED else ""
+        bet["old"] = f"line saved at {_clock(seen)}, before {' and '.join(map(_change, old[:NAMED]))}{more}"
+        said.append(bet["old"])
+    said += [f"since the line was saved, {_change(c)}" for c in rest[:NAMED]]
+    bet["reasons"], bet["notes"] = said + bet["reasons"], said + bet["notes"]
+
+
 def _rate(stat, res, tip, line, over, under):
     chances = _chances(res, stat, line)
     prices = {side: price for side, price in (("over", over), ("under", under)) if price is not None}
@@ -148,14 +189,15 @@ def moved(con, stat):
 
 
 def keep_picks(con, stat, night):
-    """Remember what the model said about each player's first line. Returns the night's bets."""
+    """Remember what the model said about each player's first line, or, if that was older than the news about who
+    plays, about the next one that isn't. Returns the night's bets."""
     found = best(stat, night)
     since = feed.stamp(feed.now() - FRESH)
     recorded = feed.stamp(feed.now())  # read after the projections, which can take a while
     con.executemany("insert or ignore into prop_picks (event_id, stat, player, seen, side, line, price, "
                     "chance, gap, recorded) values (?,?,?,?,?,?,?,?,?,?)", [
         (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
-         b["gap"], recorded) for b in found["bets"] if b["seen"] >= since])
+         b["gap"], recorded) for b in found["bets"] if b["seen"] >= since and not b["old"]])
     con.commit()
     return found
 
@@ -183,6 +225,7 @@ def best(stat, night=None):
     if told:
         out["injuries_as_of"] = min(r["injuries_as_of"] for r in told)  # the older, if teams differ
         out["injuries_from"] = " and ".join(sorted({r["injuries_from"] for r in told}, reverse=True))
+    history = History(con, min(row[1] for row in lines))
     for event, seen, tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}
         ids = people.get(names.plain(name), [])
@@ -194,6 +237,7 @@ def best(stat, night=None):
             at, was, *prices = first[event, name]
             opened = {"at": at, "line": was, "price": prices[bet["side"] == "under"]}
             bet.update(event=event, player=name, seen=seen, opened=opened if at < seen else None)
+            _news(history, bet, res, seen)
             out["bets"].append(bet)
         else:
             why = "listed as " + res["status"] if sits else \
@@ -228,6 +272,10 @@ def refresh(stat, night=None):
     con = store.connect()
     night = night or next(iter(feed.nights(con)), None)
     games = not night or gamelines.refresh(con, night, feed.AGAIN_AFTER)
+    try:  # first, so that news from before these lines is not found after them and makes them look old
+        injuries.current(con)
+    except Exception:
+        log.exception("the injury list could not be read before the lines; they are updated all the same")
     spent, missing = feed.fetch(con, night)
     if not games:
         missing.append("Game lines were not updated: ESPN did not answer")

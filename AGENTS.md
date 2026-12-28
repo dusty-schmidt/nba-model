@@ -87,7 +87,7 @@ or removing a feature touches one place.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines,
   then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
   a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
-  `prop_picks` holds what the model said about each player's first line (late additions from the copy before
+  `prop_picks` holds what the model said about each player's first line that wasn't old (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines, and a third who takes only the value
   picks the line then clearly moved toward, at the later line and price (`moved_to`).
@@ -96,10 +96,12 @@ or removing a feature touches one place.
   show only: `research/README.md` has what they are worth to the projections.
 - `app/injuries/`: the NBA's official report (`official.py`) for each team that has filed for today's game, ESPN's
   list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched
-  when a card needs it and by the daily pull; every copy is kept in `injury_lists`. With neither, projections ignore
+  when a card needs it and by the daily pull; every copy is kept, ESPN's in `injury_lists` and the reports in `injury_reports`. With neither, projections ignore
   absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together: on
   game days from 8 hours before the first start to the last, otherwise only when ESPN fails, and not again that day after a refusal
-  (`injury_requests` has every answer): don't loosen this, and don't retry around it.
+  (`injury_requests` has every answer): don't loosen this, and don't retry around it. `history.py` says from the
+  kept lists who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
+  teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).
@@ -118,6 +120,8 @@ or removing a feature touches one place.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
+- Betting results are shown in units (one flat bet), each bettor's own profit or loss, never the gap between two
+  bettors (owner, 2026-12-27: "up by $1,300" was a gap and read as a profit).
 - `app/static/admin.html`: the admin page (`/admin`), everything behind the picks, on the other features' own routes.
   `app/admin/` adds only `/api/admin/lines`: each night's cost, credits used (falls in the balance, never requests
   counted up), the automatic saves and line movement. It only reads.

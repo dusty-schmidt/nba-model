@@ -2,13 +2,15 @@
 
 For whoever takes on injury uncertainty next, once PR 11 is live. Delete this file once its contents are settled in the code or `AGENTS.md`.
 
-**State.** Branch `league-report`, PR 11, not released. It contains PR 8 (locks), PR 7 (reasons) and PR 10 (names), which go live first. Still to do before release: compare a live
+**State.** Branch `league-report`, PR 11, not released. It has main as of PR 14 in it. Still to do before release: compare a live
 board under both orders, with the first real request (December 28, away from tip-offs). The code has never asked the league's host for a real report; everything was tested on saved files.
 
 **Files changed**
 - `app/injuries/official.py`: `newest()` decides whether to ask and records the answer; `read()` now gives `{team: game date}` for the teams that have filed.
 - `app/injuries/service.py`: `current()` gives both lists, `about(listed, team, day)` puts them together for one team's game, `last_asked()` is for /admin.
-- `app/store.py`: table `injury_requests`. `app/projections/service.py`: uses `about()`; `unsure` is now `(name, word)` pairs.
+- `app/injuries/history.py`: goes by `about(..., at)` too, so an old line and a projection never disagree on what was known.
+- `app/store.py`: tables `injury_requests` and `injury_reports`. Reports stay out of `injury_lists`: the shadow log's frozen code and older
+  versions take its newest rows as a whole list, and a report covers only teams that have filed. `app/projections/service.py`: uses `about()`; `unsure` is now `(name, word)` pairs.
 - `app/bets/service.py`: the reason names the word; a board gives both sources and the older time. `app/admin/service.py`, `app/static/admin.html`: "Injury lists".
 
 **Request limits** (set by the project's coordinator; don't loosen them or retry around them)

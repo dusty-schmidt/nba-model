@@ -2,6 +2,9 @@
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const STAT={pts:'points',reb:'rebounds',ast:'assists',fg3m:'threes'},ORDER=Object.keys(STAT);
 const cap=s=>s[0].toUpperCase()+s.slice(1),odds=p=>p>0?'+'+p:'\u2212'+-p;
+// The badge for a line that moved toward or away from a bet, with any text to go in it. The label is for screen readers.
+const moveIcon=(way,text,label)=>'<span class="mv '+way+'"'+(label?' role="img" aria-label="'+esc(label)+'"':'')+'><svg viewBox="0 0 20 12" fill="currentColor" aria-hidden="true">'
+  +(way==='toward'?'<path d="M0 0l7 6-7 6zM20 0l-7 6 7 6z"/><circle cx="10" cy="6" r="2.4"/>':'<path d="M6 0L0 6l6 6zM14 0l6 6-6 6z"/><circle cx="10" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/>')+'</svg>'+(text||'')+'</span>';
 // The server's clock, so a phone set wrong still drops a game on time. The page sets skew.
 let skew=0;
 const now=()=>Date.now()+skew;
