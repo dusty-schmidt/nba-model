@@ -122,11 +122,15 @@ def _store(con, path):
 
 def store_held(con):
     """Store what an earlier run paid for but could not save. Returns how many games that was."""
-    files = held()
-    for path in files:
-        _store(con, path)
+    stored = 0
+    for path in held():
+        try:
+            _store(con, path)
+        except FileNotFoundError:  # another job was faster
+            continue
         print(f"stored lines paid for earlier: {path.stem}", flush=True)
-    return len(files)
+        stored += 1
+    return stored
 
 
 def _save_game(con, e, stats, fetched, kind=None):

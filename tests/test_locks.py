@@ -166,3 +166,12 @@ def test_a_dev_server_refuses_the_live_store(con, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "live_dir", tmp_path)
     with pytest.raises(RuntimeError, match="live store"), TestClient(app):
         pass
+
+
+def test_two_jobs_can_pick_up_the_same_lines(league, near, monkeypatch):  # noqa: F811
+    with monkeypatch.context() as m:
+        m.setattr(feed.Path, "unlink", lambda *a, **k: (_ for _ in ()).throw(OSError("stopped")))
+        job()
+    (path,) = feed.held()
+    monkeypatch.setattr(feed, "held", lambda: [path, path])  # the second finds the file gone
+    assert feed.store_held(league) == 1 and saved(league) == (4, 4)
