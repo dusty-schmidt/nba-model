@@ -139,6 +139,7 @@ def _news(history, bet, res, seen):
         bet["old"] = f"line saved at {_clock(seen)}, before {' and '.join(map(_change, old[:NAMED]))}{more}"
         said.append(bet["old"])
     said += [f"since the line was saved, {_change(c)}" for c in rest[:NAMED]]
+    bet["said"] = said  # /picks words these itself, from "news"
     bet["reasons"], bet["notes"] = said + bet["reasons"], said + bet["notes"]
 
 
