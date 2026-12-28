@@ -97,7 +97,8 @@ def test_the_better_side_is_priced_against_its_break_even(league, client, web):
     web.odds["e1"] = odds(("Luka Doncic", 9.5, -110, -110))
     (bet,) = bets(client)["bets"]
     assert (bet["name"], bet["side"], bet["line"], bet["price"]) == ("Luka Dončić", "under", 9.5, -110)
-    assert bet["chance"] == pytest.approx(0.717, abs=0.01)  # Poisson, averaging 8
+    assert bet["raw"]["chance"] == pytest.approx(0.717, abs=0.01)  # Poisson, averaging 8
+    assert bet["chance"] == pytest.approx(0.557, abs=0.01)  # mixed with DraftKings' even odds
     assert bet["need"] == pytest.approx(0.524, abs=0.001)
     assert bet["gap"] == pytest.approx(bet["chance"] - bet["need"], abs=0.002)
     assert (bet["last10"], bet["last20"], bet["games"]) == (10, 15, 15)
@@ -111,13 +112,13 @@ def test_the_biggest_gap_comes_first(league, client, web):
 def test_a_whole_number_line_can_push(league, client, web):
     web.odds["e1"] = odds(("Luka Doncic", 8, 100, 100))
     (bet,) = bets(client)["bets"]
-    assert bet["chance"] == pytest.approx(0.526, abs=0.01)  # of the bets that don't push
+    assert bet["raw"]["chance"] == pytest.approx(0.526, abs=0.01)  # of the bets that don't push
 
 
 def test_a_line_with_one_side_only(league, client, web):
     web.odds["e1"] = odds(("Luka Doncic", 9.5, 150, None))
-    (bet,) = bets(client)["bets"]
-    assert bet["side"] == "over" and bet["price"] == 150
+    found = bets(client)
+    assert found["bets"] == [] and "only one side" in found["unrated"][0]["why"]  # no chance of DraftKings' to blend with
 
 
 @pytest.mark.parametrize("name", ["Someone New", "Traded Man"])

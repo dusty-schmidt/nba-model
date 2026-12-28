@@ -11,11 +11,14 @@ taken from them too. A line only one of them could take, or whose player the sto
 
 A third takes only the value picks the market then agreed with: the first copy saved before the game in which the
 number, or DraftKings' own chance of it, had clearly moved toward the pick, at that copy's line and price.
+
+All of that is about the model alone, whose picks prop_picks keeps. The picks shown now use its chance mixed with DraftKings'
+(blend.py, prop_blends). `blend` in the card is their own record, from their first night, beside the model alone's on the same lines.
 """
 import collections
 
 from app import names, store
-from app.bets import feed
+from app.bets import blend, feed
 from app.bets.service import STATS, VALUE, break_even
 
 MOVE = 0.03  # a smaller change in DraftKings' chance, at the same number, is not a clear move
@@ -129,11 +132,33 @@ def _size(bet):
     return next(label for low, high, label in SIZES if low <= bet["gap"] < high)
 
 
+def _blended(mixed, bets, beside, tests, con):
+    """The record of the picks by the blended chance, or None before the first."""
+    if not mixed:
+        return None
+
+    def whole(label, some):
+        done = [b for b in some if b["result"] in ("won", "lost")]
+        return {**_bettor(label, some), "expected": round(sum(b["chance"] for b in done), 1),
+                "side": _split(some, "side", ("over", "under"))}
+
+    miss = [round(sum(t[k] for t in tests) / len(tests), 4) if tests else None for k in range(3)]
+    return {"since": feed.game_date(con.execute("select min(commence) from prop_lines where event_id in "
+                                                "(select event_id from prop_blends)").fetchone()[0]),
+            "weight": blend.WEIGHT, "method": blend.METHOD, "value": blend.VALUE, **whole("blended picks", bets),
+            "model_alone": whole("model's picks on the same lines", beside),
+            "lines": {"n": len(tests), "blend_miss": miss[0], "model_miss": miss[1], "book_miss": miss[2]},
+            "picks": sorted(bets, key=lambda b: (b["night"], b["gap"]), reverse=True)}
+
+
 def card():
     con = store.connect()
     abbrev, people, games = names.teams(con), names.players(con), _games(con)
     copies, market, no_later = _copies(con), [], 0
     bets, blind, waiting, left_out, misses = [], {"over": [], "under": []}, 0, 0, []
+    mixed = {(event, stat, player): what for event, stat, player, *what in con.execute(
+        "select event_id, stat, player, side, price, raw, book, chance, gap from prop_blends")}
+    blends, beside, tests = [], [], []
     excluded, held = collections.Counter(), set(con.execute("select game_id, espn_id from held_players"))
     for event, seen, tip, home, away, stat, player, line, over, under, side, chance, gap, recorded, why in _lines(con):
         night = feed.game_date(tip)
@@ -165,6 +190,17 @@ def card():
         if result in ("won", "lost") and other is not None:
             book = need / (need + break_even(other))
             misses.append(((chance - (result == "won")) ** 2, (book - (result == "won")) ** 2))
+        both = mixed.get((event, stat, player))
+        if both:
+            its, cost, raw, book, mix, worth = both
+            got, made = _settle(its, line, cost, actual)
+            if got in ("won", "lost"):
+                tests.append([(p - (got == "won")) ** 2 for p in (mix, raw, book)])
+            if worth >= blend.VALUE:
+                blends.append({"night": night, "name": player, "stat": stat, "side": its, "line": line, "price": cost, "gap": worth,
+                               "chance": mix, "need": break_even(cost), "actual": actual, "result": got, "units": made})
+            if value:
+                beside.append({"stat": stat, "side": side, "need": need, "chance": chance, "result": result, "units": units})
         if value:
             bets.append({"night": night, "name": player, "stat": stat, "side": side, "line": line,
                          "price": price, "gap": gap, "chance": chance, "need": need, "actual": actual,
@@ -190,6 +226,7 @@ def card():
                           for side in ("over", "under"))],
             "market": {**_bettor("model + market", market), "side": _split(market, "side", ("over", "under")),
                        "picks": len(bets), "no_later": no_later},
+            "blend": _blended(mixed, blends, beside, tests, con),
             "left_out": left_out,
             "excluded": [{"night": night, "game": game, "why": why, "n": n}
                          for (night, game, why), n in sorted(excluded.items())],

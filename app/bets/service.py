@@ -1,5 +1,5 @@
-"""bets: DraftKings' lines ranked by value, which is the model's chance of winning a bet minus
-the chance its price needs to break even.
+"""bets: DraftKings' lines ranked by value, which is the chance of winning a bet minus the chance its price needs to
+break even. The chance is the model's mixed with DraftKings' own (blend.py); each bet's "raw" has the model's alone.
 
 A player is rated only when the store has their team in the game the line is for. Others are
 listed as unrated, never guessed.
@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app import names, store
-from app.bets import feed
+from app.bets import blend, feed
 from app.config import settings
 from app.gamelines import service as gamelines
 from app.injuries import service as injuries
@@ -17,7 +17,7 @@ from app.injuries.history import History
 from app.projections import service as projections
 
 STATS = tuple(feed.MARKETS)
-VALUE = 0.03  # a smaller gap is within the model's error; the pages go by a bet's "value", which asks more
+VALUE = 0.03  # of the model alone: it chooses the closing saves and scores the raw picks. What is shown goes by blend.VALUE
 FAR_FROM_BOOK = 0.10
 AWAY_DAYS = 10
 MISSED, BACK = 3, 3  # of the last 10 games, and games since
@@ -28,6 +28,12 @@ TOLD = 2  # teammates who may go either way, shown with the bet
 NAMED = 2  # status changes told in words, the biggest first; all of them are in the bet's "news"
 
 log = logging.getLogger(__name__)
+
+
+# The value picks as they were shown: by the model alone until the blend's first pick, by the blend from then on.
+SHOWN = f"""(select event_id, stat, player, seen, side, line, price from prop_blends where gap >= {blend.VALUE}
+    union all select event_id, stat, player, seen, side, line, price from prop_picks where gap >= {VALUE}
+    and coalesce(recorded, '') < coalesce((select min(recorded) from prop_blends), '9'))"""
 
 
 def break_even(price):
@@ -55,7 +61,7 @@ def _minutes_changed(log):
     return f"{now3:.0f} minutes a game in the last 3, {usual:.0f} in the {len(before)} before"
 
 
-def _notes(bet, book, res):
+def _notes(raw, book, res):
     """The old dashboard's warnings; /picks and /admin show _reasons()."""
     notes, log, today = [], res["log"], res["next"]["date"]
     for day in res["pending"]:
@@ -72,7 +78,7 @@ def _notes(bet, book, res):
     last = log[-1]["date"][:10]
     if (date.fromisoformat(today) - date.fromisoformat(last)).days > AWAY_DAYS:
         notes.append(f"last played {last}")
-    if book is not None and bet["chance"] - book > FAR_FROM_BOOK:
+    if book is not None and raw["chance"] - book > FAR_FROM_BOOK:
         notes.append(f"far from the book, which says about {book:.0%}: look for news first")
     return notes
 
@@ -138,7 +144,7 @@ def _news(history, bet, res, seen):
     bet["news"] = [{"name": people[c.pop("pid")], **c}
                    for c in history.changes(res["team"], res["next"]["date"], people, seen)]
     old, rest = ([c for c in bet["news"] if c["counts"] is counts] for counts in (True, False))
-    bet["old"], bet["value"] = None, bet["gap"] >= VALUE and not old
+    bet["old"], bet["value"] = None, bet["gap"] >= blend.VALUE and not old
     said = []
     if old:
         more = f", and {len(old) - NAMED} more changed" if len(old) > NAMED else ""
@@ -165,11 +171,12 @@ def _either_way(history, bet, res, stat, prices):
             chances = _chances({**res, "stats": {stat: x}}, stat, bet["line"])
             if not chances:
                 break
+            chances = {s: blend.mix(p, bet["books"][s]) for s, p in chances.items()}
             gap = round(chances[bet["side"]] - break_even(prices[bet["side"]]), 3)
-            against = chances[other_side] - break_even(prices[other_side]) if prices[other_side] is not None else -1
-            ways.append({"other_side": other_side if round(against, 3) >= VALUE else None,
+            against = chances[other_side] - break_even(prices[other_side])
+            ways.append({"other_side": other_side if round(against, 3) >= blend.VALUE else None,
                          "proj": round(x["proj"], 1), "over": round(chances["over"], 3), "chance": round(chances[bet["side"]], 3),
-                         "gap": gap, "value": gap >= VALUE})
+                         "gap": gap, "value": gap >= blend.VALUE})
         if len(ways) < 2:
             continue
         sits = injuries.is_out(mate["word"])
@@ -191,19 +198,23 @@ def _rate(stat, res, tip, line, over, under):
     prices = {side: price for side, price in (("over", over), ("under", under)) if price is not None}
     if not chances or not prices:
         return None
-    side = max(prices, key=lambda s: chances[s] - break_even(prices[s]))
-    need = break_even(prices[side])
-    # Both prices together add up to more than 100%: the book's cut. Take it out for its own view.
-    book = need / sum(map(break_even, prices.values())) if len(prices) == 2 else None
+    needs = {s: break_even(price) for s, price in prices.items()}
+    ours = max(prices, key=lambda s: chances[s] - needs[s])
+    raw = {"side": ours, "price": prices[ours], "chance": round(chances[ours], 3), "gap": round(chances[ours] - needs[ours], 3)}
+    if len(prices) < 2:
+        return {"raw": raw, "line": line}  # without DraftKings' own chance there is nothing to blend with
+    books = {"over": blend.fair(needs["over"], needs["under"]), "under": blend.fair(needs["under"], needs["over"])}
+    mixed = {s: blend.mix(chances[s], books[s]) for s in prices}
+    side = max(prices, key=lambda s: mixed[s] - needs[s])
+    need = needs[side]
     won = [(g[stat] > line) if side == "over" else (g[stat] < line) for g in res["log"][-20:]]
     bet = {"pid": res["pid"], "name": res["name"], "stat": stat, "team": res["team"],
            "opp": res["next"]["opp"], "ha": res["next"]["ha"], "tip": tip, "line": line,
-           "side": side, "price": prices[side], "chance": chances[side], "need": need,
+           "side": side, "price": prices[side], "chance": round(mixed[side], 3), "need": round(need, 3),
+           "gap": round(mixed[side] - need, 3), "raw": raw, "model": round(chances[side], 3), "book": round(books[side], 3), "books": books,
            "proj": round(res["stats"][stat]["proj"], 1),
            "out": [o["name"] for o in res["out"]], "last10": sum(won[-10:]), "last20": sum(won), "games": len(won)}
-    bet["notes"], bet["reasons"] = _notes(bet, book, res), _reasons(res)
-    bet["gap"] = round(bet["chance"] - need, 3)
-    bet["chance"], bet["need"] = round(bet["chance"], 3), round(need, 3)
+    bet["notes"], bet["reasons"] = _notes(raw, books[ours], res), _reasons(res)
     return bet
 
 
@@ -219,8 +230,7 @@ def moved(con, stat):
     tip-off: {"toward", "away", "same"}, or None before any game has both copies."""
     count = {"toward": 0, "away": 0, "same": 0}
     for event, player, seen, side, line, price in con.execute(
-            "select event_id, player, seen, side, line, price from prop_picks "
-            "where stat=? and gap>=?", (stat, VALUE)):
+            f"select event_id, player, seen, side, line, price from {SHOWN} where stat=?", (stat,)):
         last = con.execute(
             f"select line, {side}_price from prop_lines where event_id=? and stat=? and player=? "
             f"and fetched_at>? and commence<=? and {side}_price is not null "
@@ -237,10 +247,15 @@ def keep_picks(con, stat, night):
     found = best(stat, night)
     since = feed.stamp(feed.now() - FRESH)
     recorded = feed.stamp(feed.now())  # read after the projections, which can take a while
-    con.executemany("insert or ignore into prop_picks (event_id, stat, player, seen, side, line, price, "
-                    "chance, gap, recorded) values (?,?,?,?,?,?,?,?,?,?)", [
-        (b["event"], stat, b["player"], b["seen"], b["side"], b["line"], b["price"], b["chance"],
-         b["gap"], recorded) for b in found["bets"] if b["seen"] >= since and not b["old"]])
+    new = [b for b in found["bets"] + found.pop("one_price") if b["seen"] >= since and not b["old"]]
+    for b in new:
+        key, raw = (b["event"], stat, b["player"], b["seen"]), b["raw"]
+        added = con.execute("insert or ignore into prop_picks (event_id, stat, player, seen, side, line, price, chance, gap, "
+                            "recorded) values (?,?,?,?,?,?,?,?,?,?)",
+                            (*key, raw["side"], b["line"], raw["price"], raw["chance"], raw["gap"], recorded)).rowcount
+        if added and "book" in b:  # only ever on the same line as the raw pick, so that the two can be compared
+            con.execute(f"insert or ignore into prop_blends values ({','.join('?' * 14)})", (
+                *key, b["side"], b["line"], b["price"], b["model"], b["book"], b["chance"], b["gap"], blend.WEIGHT, blend.METHOD, recorded))
     con.commit()
     return found
 
@@ -256,7 +271,7 @@ def best(stat, night=None):
            "as_of": as_of, "games": len({row[0] for row in lines}),
            "credits_left": feed.credits_left(con), "cost": feed.cost(con, night),
            "moved": moved(con, stat),
-           "injuries_as_of": None, "injuries_from": None, "bets": [], "unrated": []}
+           "injuries_as_of": None, "injuries_from": None, "bets": [], "unrated": [], "one_price": []}
     if not lines:
         return out
     abbrev = names.teams(con)
@@ -275,12 +290,17 @@ def best(stat, night=None):
                     and {rated[p]["team"], rated[p]["next"]["opp"]} == teams), None)
         sits = res and injuries.is_out(res["status"])
         bet = res and not sits and _rate(stat, res, tip, line, over, under)
-        if bet:
+        if bet and "book" not in bet:
+            changes = history.changes(res["team"], res["next"]["date"], {res["pid"], *res["mates"]}, seen)
+            out["one_price"].append({**bet, "event": event, "player": name, "seen": seen, "old": any(c["counts"] for c in changes)})
+            out["unrated"].append({"name": name, "line": line, "why": "DraftKings has a price on only one side"})
+        elif bet:
             at, was, *prices = first[event, name]
             opened = {"at": at, "line": was, "price": prices[bet["side"] == "under"]}
             bet.update(event=event, player=name, seen=seen, opened=opened if at < seen else None)
             _news(history, bet, res, seen)
             _either_way(history, bet, res, stat, {"over": over, "under": under})
+            del bet["books"]
             out["bets"].append(bet)
         else:
             why = "listed as " + res["status"] if sits else \

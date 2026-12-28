@@ -24,6 +24,7 @@ and print their numbers; run any of them with `uv run python -m research.<name>`
 - `pace.py` — does the expected pace of a game help? No reliable gain on any stat.
 - `implied.py` — do game spreads and totals help? Assists perhaps; nothing worth shipping yet.
 - `fantasy.py` — fantasy points per minute and game-to-game volatility, by player.
+- `blend.py` — the model's chance mixed with DraftKings': method, results and when the weight may move are in `blend.md`.
 - `validate.py` — ESPN vs official cross-check (68 shared games, 0 mismatches).
 
 The pulls that fill the store are in `app/ingest/`: `espn_client.py` + `pull_player.py` (ESPN),

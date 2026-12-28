@@ -68,7 +68,7 @@ def _night(con, stat, night, abbrev, people):
     why = {(u["name"], u["line"]): u["why"] for u in found["unrated"]}
     firsts = feed.first_lines(con, stat, {row[0] for row in lines})
     kept = {(e, p): (side, was) for e, p, side, was in con.execute(
-        "select event_id, player, side, line from prop_picks where stat=? and gap >= ?", (stat, bets.VALUE))}
+        f"select event_id, player, side, line from {bets.SHOWN} where stat=?", (stat,))}
     rows = []
     for event, seen, tip, home, away, player, line, over, under in lines:
         bet = rated.get((event, player, line))
@@ -84,6 +84,8 @@ def _night(con, stat, night, abbrev, people):
             "pid": bet["pid"] if bet else ids[0] if len(ids) == 1 else None,
             "name": bet["name"] if bet else player, "team": bet["team"] if bet else None,
             "proj": bet["proj"] if bet else None, "side": bet["side"] if bet else None,
+            "model": {s: round(bet["model"] if s == bet["side"] else 1 - bet["model"], 3) for s in ("over", "under")} if bet else None,
+            "book": {s: round(bet["book"] if s == bet["side"] else 1 - bet["book"], 3) for s in ("over", "under")} if bet else None,
             "pick": bool(bet) and bet["value"], "why": None if bet else why[player, line],
             # Why a line with enough of a gap is no pick, if it is older than a status change; and every change since.
             "old": bet["old"] if bet else None, "news": bet["news"] if bet else [],
@@ -155,9 +157,8 @@ def moves(night):
     out = {"at": at, "new": new, "first": dict.fromkeys(("toward", "away", "same"), 0),
            "last": dict.fromkeys(("toward", "away", "same"), 0), "gone": 0, "saved_between": 0, "picks": []}
     for event, stat, player, seen, side, line, price in con.execute(
-            "select event_id, stat, player, seen, side, line, price from prop_picks "
-            f"where event_id in ({','.join('?' * len(events))}) and gap >= ? and seen < ? order by player",
-            (*events, bets.VALUE, at)):
+            f"select event_id, stat, player, seen, side, line, price from {bets.SHOWN} "
+            f"where event_id in ({','.join('?' * len(events))}) and seen < ? order by player", (*events, at)):
         def saved(when):
             """The pick's side as saved then: the line nearest the pick's, if several were up."""
             up = [(n, p) for n, *prices in lines.get((event, stat, player), {}).get(when, ())
