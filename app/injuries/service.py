@@ -17,6 +17,7 @@ URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
 AGAIN_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(hours=2)
 OUT = {"out", "doubtful", "suspension"}
+UNSURE = {"day-to-day", "questionable"}  # counted as playing
 
 FILED = "team covered"  # a row for each team the list speaks for, injured players or not
 
@@ -105,3 +106,7 @@ def current(con):
 
 def is_out(word):
     return (word or "").lower() in OUT
+
+
+def is_unsure(word):
+    return (word or "").lower() in UNSURE

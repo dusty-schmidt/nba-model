@@ -34,6 +34,7 @@ WINDOW = 20
 LONG = 60
 MIN_PRIOR = 10
 LEAST = 0.02  # a projection is never quite zero
+BIG_ROLE = 20  # minutes a game: a teammate whose absence would be worth saying
 # Passed research/projections.py for these stats.
 OPPONENT_K = {"pts": (200, 400), "reb": (800, 200)}  # (k_opp, k_arch) from research/opptest.py
 STATS = ("pts", "reb", "ast", "fg3m")
@@ -277,7 +278,8 @@ def project_many(con, pids, stats=STATS, on=None):
                     "games": len(history), "log": history, "team": team,
                     "next": matchups.next_game(con, team, on) if team else None, "stats": {},
                     "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
-                    "joined": missing.games_with_team(pid) if missing else None, "out": []}
+                    "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [],
+                    "attended": missing.attendance(pid) if missing else []}
         ahead = out[pid]["next"]
         out[pid]["pending"] = matchups.pending(con, team, ahead["date"]) if ahead else []
         if listed and missing and out[pid]["next"] and team in listed["teams"]:
@@ -286,6 +288,8 @@ def project_many(con, pids, stats=STATS, on=None):
                 {"pid": p, "name": names.get(p, str(p)), "mins": round(mins)}
                 for p, mins in missing.regulars_out(
                     team, {p for p, word in status.items() if injuries.is_out(word)}) if p != pid]
+            out[pid]["unsure"] = [names.get(p, str(p)) for p in missing.regulars_among(
+                team, {p for p, word in status.items() if injuries.is_unsure(word)}, BIG_ROLE) if p != pid]
     if not out:
         return out
     for stat in stats:
