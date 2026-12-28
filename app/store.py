@@ -141,6 +141,27 @@ CREATE TABLE IF NOT EXISTS prop_lines (
     under_price INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_prop_lines ON prop_lines(stat, fetched_at);
+-- Other books' lines, saved with DraftKings' under the same fetched_at (feed.py). prop_lines stays DraftKings only.
+CREATE TABLE IF NOT EXISTS prop_books (
+    fetched_at TEXT NOT NULL,
+    book TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    player TEXT NOT NULL,
+    line REAL NOT NULL,
+    over_price INTEGER,
+    under_price INTEGER,
+    updated TEXT  -- when the book last changed that stat, as the feed says
+);
+CREATE INDEX IF NOT EXISTS idx_prop_books ON prop_books(event_id, stat, fetched_at);
+-- Each pull that asked for them: the stats asked for and the credits charged. More charged than asked turns them off.
+CREATE TABLE IF NOT EXISTS prop_book_pulls (
+    event_id TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    asked INTEGER NOT NULL,
+    charged INTEGER,
+    PRIMARY KEY (event_id, fetched_at)
+);
 -- Players in an early game whose line ESPN had not filled in (results.py): not sat out, not known yet.
 CREATE TABLE IF NOT EXISTS held_players (
     game_id INTEGER NOT NULL,

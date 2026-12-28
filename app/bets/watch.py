@@ -47,8 +47,8 @@ def run(con):
         for stats, kind, keep in ((first, "first", settings.credits_floor + KEEP_FOR_LAST), (last, "last", settings.credits_floor)):
             if not stats or (left is not None and left - len(stats) < keep):
                 continue
-            had = feed.save(con, game, stats, kind)
-            left = None if left is None else left - len(had)
+            had, after = feed.save(con, game, stats, kind)
+            left = after if after is not None else None if left is None else left - len(had)
             if had:
                 print(f"{kind} lines: {game['away_team']} @ {game['home_team']}, "
                       f"{', '.join(sorted(had))}; about {left} credits left", flush=True)

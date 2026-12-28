@@ -107,7 +107,7 @@ def _mark(con, game, stats, **values):
 
 
 def _try(con, game, stats, left):
-    """Pay for one copy. Returns the stats that had lines."""
+    """Pay for one copy. Returns (the stats that had lines, credits left)."""
     # Written before asking, so that a crash cannot lead to paying again and again.
     _mark(con, game, stats, tried_at=feed.stamp(feed.now()), left_before=left)
     return feed.save(con, game, stats, "closing")  # which also marks them as closed
@@ -123,6 +123,7 @@ def run(con):
             watch.keep_picks(con)
         return
     games, left = feed.events(con)
+    told = left  # the balance as the feed last gave it, which shows later whether a failed try was charged
     for game in games:
         if left is None or _start(game) - feed.now() > BEFORE:  # an unknown balance is not spent from
             continue
@@ -131,11 +132,13 @@ def run(con):
             continue
         title = f"{game['away_team']} @ {game['home_team']}, due {game['commence_time']}"
         try:
-            had = _try(con, game, stats, left)
+            had, after = _try(con, game, stats, told)
         except (feed.FeedError, sqlite3.OperationalError) as error:
             jobs.failed(f"no closing lines for {title}: {error}")
+            left -= len(stats)  # it may have been charged, so the floor counts it
             continue
-        left -= len(had)
+        # The feed's word, if it gave one: another book's stat costs too.
+        told, left = (told - len(had), left - len(had)) if after is None else (after, after)
         print(f"closing lines: {title}: {', '.join(sorted(had)) or 'none up'}; about {left} credits left", flush=True)
     watch.keep_picks(con)
 

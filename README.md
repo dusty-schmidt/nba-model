@@ -241,6 +241,10 @@ tapped for points and threes. That is about 30 on a 7-game night, so they can't 
 First lines stop at 110 credits and closing lines at 60, so there are some left for you. **Update all lines** uses up to 4 per game, so 28 on a 7-game night; with fewer left than it
 needs it spends nothing and says so. A second tap within a minute is free, and does nothing.
 
+**Other books.** Closing saves, and a later **Update all lines** on a night whose four stats are already saved, also keep
+the lines of nine more books, at no extra credits. First lines are DraftKings only. The page doesn't show the other
+books yet, and picks and results still use DraftKings alone.
+
 **Closing lines** are saved once a game, 5 to 7 minutes before it really starts. The start comes from the odds
 feed, which follows delays: games usually begin 10 to 19 minutes after the time on the schedule. If you tapped
 **update all lines** in the last 5 minutes, that copy counts and nothing is spent. What gets saved is
