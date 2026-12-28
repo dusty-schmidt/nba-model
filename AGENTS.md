@@ -94,6 +94,7 @@ or removing a feature touches one place.
 - `app/bets/blend.py`: the chance shown, and value, are the model's chance mixed with DraftKings' own from the same line
   (`research/blend.md`). Projections must never see a line: `tests/test_blend.py` has the database refuse them every betting table.
   `prop_blends` keeps the new picks with what they were made of; `prop_picks` stays the model alone and still chooses the closing saves.
+  Pages call the blended chance "Our chance" and the model's own "Model alone", and read the cutoff from the answer (`value`).
   The weight is not to be tuned by hand: the note says when it may move.
 - `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For

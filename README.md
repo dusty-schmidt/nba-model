@@ -26,7 +26,7 @@ everything else.
 
 - **Update all lines** gets every market for the soonest night with games still to start: points and threes only come in
   this way. The most it can cost is shown first, 4 credits for each game still to start, with the credits left; markets with
-  no lines yet are free. It asks before spending. Afterwards it says how many of the model's picks the line moved toward
+  no lines yet are free. It asks before spending. Afterwards it says how many of our picks the line moved toward
   or away from, since the first line saved and since the last save before the update.
 - **Over / Under** splits the picks. With **All lines** it shows that side of every line, picked or not.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
@@ -37,14 +37,14 @@ everything else.
   **toward** the pick, a red outline with arrows parting is **away**. Beside it is the change, "8.5 → 7.5", or the price
   when only that moved. No badge means it hasn't moved or was saved only once; open the player to see which. With
   **All lines** it is about the side shown. **Any line move** keeps only the lines that went one way.
-- Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
+- Tap a player to open the line: our chance and what the price needs, where the line was **first saved** and
   where it is **now** at that side's price, who is out, and the last 10 results.
 - Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
   20+ minutes is day-to-day (they are counted as playing), under 30 games of history, 20 games or fewer since joining the
   team, the last 3 games' minutes well off the 10 before, or 3 or more of the last 10 games missed and back for 3 or fewer.
 - **First saved** is the first copy the app took of the line, not always DraftKings' own opening line. **Toward the pick**
   means the same bet now costs more: the line moved the pick's way, or at the same line its price got worse. With only one
-  copy so far, it says so. If the model picked the other side on the first line, it says that too.
+  copy so far, it says so. If the pick on the first line was the other side, it says that too.
 - An opened player also shows what the opponent allows similar players: "Primary scorers average 6.9 assists per 36.
   Brooklyn allows them 7.0 (27 games)." Both sides are total stat over total minutes this season, from games of 10
   minutes or more before this one, without the player you opened. Under 8 games or 5 players shows no number. Newer
@@ -54,12 +54,13 @@ everything else.
 - **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
   saved, it stops counting as a pick until a newer line is saved. It stays under **All lines**, marked **Old line**
   in place of its value, and sorts below every current value. Open it to see who changed: "Line saved 4:03 PM. Luka Dončić
-  ruled out by 7:47 PM", which is when the app first saw it. **Model picks** says how many are hidden; tap that to see them. If the change is undone, the line counts again. Picks already made are not touched.
+  ruled out by 7:47 PM", which is when the app first saw it. **Our picks** says how many are hidden; tap that to see them. If the change is undone, the line counts again. Picks already made are not touched.
 - **When a teammate may go either way** (day-to-day, questionable or doubtful), open the line to see the projection, the chance
   and the value if he plays and if he sits, and which of the two is counted now. The row says "Value only if Riley plays" when the
   value hangs on it. Threes show neither: their model counts no teammates. An opened line also names teammates in doubt who
   have no DraftKings line while at least four others on the team do.
-- A pick is the same as on **Best bets**: value of 2 or more, on a line that isn't old. Points and threes show up only after
+- **Our chance** is the model's chance weighed with DraftKings' price for the same line. A pick is the same as on **Best bets**:
+  value of 2 or more, on a line that isn't old. Some nights have few or none. Points and threes show up only after
   **Update all lines**.
 
 ## Admin
@@ -68,7 +69,7 @@ everything else.
 
 | Section | What is there |
 |---|---|
-| **Results** | The scorecard (by market, side, value and night), betting blind, and which way lines moved after the picks |
+| **Results** | **Our picks**: the record of the picks shown now. **Model alone**: what the model picks without DraftKings' price (value of 3 or more). Then betting blind, and which way lines moved after the picks, the two kinds apart |
 | **Lines** | Credits left, updating any night's lines (it shows the cost and asks first), what the automatic saves do, and where the credits went by day and by save |
 | **Games** | Spreads, totals and implied totals for a night, and how they moved |
 | **Players** | The sortable table (averages, per minute, lines). Open a player for their games, next-game projection, hit rates and matchup |
