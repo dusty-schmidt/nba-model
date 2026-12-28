@@ -62,12 +62,15 @@ function moved(v){
   const fresh=ORDER.filter(s=>v.new[s]).map(s=>v.new[s]+' '+STAT[s]),sum=c=>c.toward+c.away+c.same;
   const say=c=>'<b>'+c.toward+' toward the pick, '+c.away+' away</b>, '+c.same+' unchanged';
   const at=l=>l.line+' ('+odds(l.price)+')';
+  // Picks from before our chance weighed DraftKings' price are a kind of their own.
+  const who=v.method==='model alone'?'Picks of our model alone':'Our picks';
   let h=fresh.length?'<p>New lines: '+fresh.join(', ')+'.'+(sum(v.first)?'':' Movement shows from the next update.')+'</p>':'';
   if(sum(v.first)){
-    h+=v.saved_between?'<p>Model picks since their first saved line: '+say(v.first)+'.</p>'+(sum(v.last)?'<p>Since the last save before this update: '+say(v.last)+'.</p>':'')
-      :'<p>Model picks since their first saved line, which was also the last save: '+say(v.first)+'.</p>';}
+    h+=v.saved_between?'<p>'+who+' since their first saved line: '+say(v.first)+'.</p>'+(sum(v.last)?'<p>Since the last save before this update: '+say(v.last)+'.</p>':'')
+      :'<p>'+who+' since their first saved line, which was also the last save: '+say(v.first)+'.</p>';}
+  if(v.left_out)h+='<p>'+many(v.left_out,'pick')+' of our model alone, from earlier that day, '+(v.left_out===1?'is':'are')+' not counted.</p>';
   if(v.gone)h+='<p>'+many(v.gone,'pick')+' no longer '+(v.gone===1?'has':'have')+' a line.</p>';
   const rank={toward:0,away:1,same:2},list=[...v.picks].sort((a,b)=>rank[a.first]-rank[b.first]);
-  if(list.length)h+='<details><summary>Show the '+many(list.length,'pick')+' that moved</summary><p class="dim">Toward means the market now leans more the model\'s way than when it made the pick.</p><ul>'+list.map(p=>'<li>'+esc(p.name)+' <span class="'+p.side+'">'+p.side+'</span> '+STAT[p.stat]+': first '+at(p.was)
+  if(list.length)h+='<details><summary>Show the '+many(list.length,'pick')+' that moved</summary><p class="dim">Toward means the market now leans more our way than when the pick was made.</p><ul>'+list.map(p=>'<li>'+esc(p.name)+' <span class="'+p.side+'">'+p.side+'</span> '+STAT[p.stat]+': first '+at(p.was)
     +(p.before&&(p.before.line!==p.was.line||p.before.price!==p.was.price)?', then '+at(p.before):'')+', now '+at(p.now)+'. <b>'+(p.first==='same'?'Back where it began':cap(p.first))+'</b></li>').join('')+'</ul></details>';
   return h}

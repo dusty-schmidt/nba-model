@@ -31,7 +31,9 @@ summary::-webkit-details-marker{display:none}
 .nums .old{color:var(--tx);font-style:italic}.old svg{width:12px;height:12px;margin-right:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:1.3}
 .hangs{grid-column:1/-1;font-size:13px;color:var(--tx)}.hangs svg{width:12px;height:12px;margin-right:5px;vertical-align:-1.5px;fill:none;stroke:currentColor;stroke-width:1.3}
 .ways{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:3px;color:var(--dim)}.ways b{color:var(--tx)}
+#count{font-size:13px;padding-bottom:6px}#count:empty{display:none}
 #key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:var(--dim)}
+#key[hidden]{display:none}
 #key>span,.moves .cue{display:flex;align-items:center;gap:6px}
 .hit{text-align:right;font-weight:700;line-height:1.2}
 .hit small{font-weight:400;font-size:12px;color:var(--dim)}
@@ -80,7 +82,7 @@ footer p+p{padding-top:6px}
 <main class="wrap">
   <div class="filters">
     <div class="seg wide" id="view" role="group" aria-label="Which lines">
-      <button data-v="picks">Model picks</button><button data-v="all">All lines</button></div>
+      <button data-v="picks">Our picks</button><button data-v="all">All lines</button></div>
     <select id="game" aria-label="Game"></select>
     <select id="stat" aria-label="Market"><option value="">All markets</option><option value="pts">Points</option><option value="reb">Rebounds</option><option value="ast">Assists</option><option value="fg3m">Threes</option></select>
     <div class="seg" id="side" role="group" aria-label="Side">
@@ -92,13 +94,14 @@ footer p+p{padding-top:6px}
     <select id="min" aria-label="Lowest hit rate"><option value="0">Any hit rate</option><option value="50">Hit 50% or more</option><option value="60">Hit 60% or more</option><option value="70">Hit 70% or more</option><option value="80">Hit 80% or more</option></select>
     <select id="sort" aria-label="Sort"><option value="time">Sort: game time</option><option value="stat">Sort: market</option><option value="gap">Sort: value</option><option value="hit">Sort: hit rate</option></select>
   </div>
+  <p id="count" class="dim"></p>
   <p id="key"></p>
   <p id="old"></p>
   <div class="head" aria-hidden="true"><span>Player</span><span>Game</span><span>Bet</span><span>Line move</span><span>Projection</span><span>Value</span><span id="h-hit"></span><span>Each game</span></div>
   <div id="list"></div>
 </main>
 <footer class="wrap">
-  <p>A model pick is a bet the model gives at least 3 points more chance than its price needs. The picks are not proven: treat them as a list to look into, and check that DraftKings still shows the line.</p>
+  <p id="rule"></p>
   <p>Hit counts use games the player got into before this one, at the line shown. Landing exactly on the line returns the bet, so it counts as neither. Last 10 and Last 5 can reach back into last season. A game leaves this page when it starts.</p>
 </footer>
 <script src="/shared.js"></script>
@@ -112,6 +115,7 @@ const F={view:'picks',side:'both',period:'last10',stat:'',sort:'time',game:'',q:
 const KEEP=['view','side','period','stat','sort'];
 try{const saved=JSON.parse(localStorage.getItem('picks')||'{}');for(const k of KEEP)if(k in saved)F[k]=saved[k]}catch(e){}
 
+const least=()=>+(100*D.value).toFixed(1);
 const live=()=>D?D.rows.filter(r=>Date.parse(r.tip)>now()):[];
 const time=t=>{const d=new Date(t),day=d.toDateString()===new Date(now()).toDateString()?'':d.toLocaleDateString([],{weekday:'short'})+' ';return day+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const match=r=>r.away+' at '+r.home;
@@ -124,7 +128,7 @@ function sideOf(r){
 const rate=(r,s)=>{const h=r.hits[F.period];return h.games?h[s]/h.games:null};
 
 // A line older than news of who plays: its value says nothing until a newer line is saved. These would have been picks.
-const hidden=r=>r.old&&r.sides[r.side].gap>=D.value;
+const hidden=r=>r.old&&r.sides[r.side].value;
 
 function pick(side=sideOf){
   const words=F.q.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim();
@@ -184,14 +188,15 @@ function hangs(r,s){
   const and=some[0].value===some[0].counted?' and ':' or ';
   const say=[['in','play'],['out','sit']].map(([way,verb])=>{const n=some.filter(m=>m.value===way).map(m=>last(m.name));return n.length?list(n,and)+' '+verb+(n.length>1&&and===' and '?'':'s'):''}).filter(Boolean);
   return '<div class="hangs">'+SPLIT+'Value only if '+esc(say.join(and))+'</div>'}
-function ways(r){
+function ways(r,s){
   const pct=x=>Math.round(100*x)+'%',against=r.side==='over'?'under':'over';
-  const line=(say,w)=>'<span>'+say+'</span><span>Proj <b>'+w.proj.toFixed(1)+'</b></span><span>'+cap(r.side)+' <b>'+pct(w.chance)+'</b></span><span>'+(r.old?'':w.value?'Value <b>'+points(w.gap)+'</b>':w.other_side?cap(against)+' is the pick':points(w.gap)+', no pick')+'</span>';
+  const head='<span></span><span>Proj</span><span>Our chance'+(s===r.side?'':', '+r.side)+'</span><span>'+(r.old?'':'Value')+'</span>';
+  const line=(say,w)=>'<span>'+say+'</span><b>'+w.proj.toFixed(1)+'</b><b>'+pct(w.chance)+'</b><span>'+(r.old?'':w.value?'<b>'+points(w.gap)+'</b>':w.other_side?cap(against)+' is the pick':points(w.gap)+', no pick')+'</span>';
   const since=m=>r.news.some(c=>c.counts&&c.name===m.name)?'':m.after?' by '+time(m.by):' since at least '+time(m.by);
   const same=m=>m.in.proj===m.out.proj&&pct(m.in.chance)===pct(m.out.chance)&&m.in.value===m.out.value&&m.in.other_side===m.out.other_side;
   const none=new Map();
   for(const n of D.no_line)if(n.event===r.event&&n.team===r.team&&n.pid!==r.pid){const t=time(n.as_of);none.set(t,[...(none.get(t)||[]),n.name])}
-  return r.ifs.map(m=>'<p><b>'+esc(m.name)+'</b>, '+esc(m.status.toLowerCase())+since(m)+', counted as '+(m.counted==='in'?'playing':'out')+'.'+(same(m)?' Same projection and chance either way.</p>':'</p><div class="ways">'+line('Plays',m.in)+line('Sits',m.out)+'</div>')).join('')
+  return r.ifs.map(m=>'<p><b>'+esc(m.name)+'</b>, '+esc(m.status.toLowerCase())+since(m)+', counted as '+(m.counted==='in'?'playing':'out')+'.'+(same(m)?' Same projection and chance either way.</p>':'</p><div class="ways">'+head+line('Plays',m.in)+line('Sits',m.out)+'</div>')).join('')
     +(r.ifs_rest.length?'<p>Also uncertain: '+esc(list(r.ifs_rest,' and '))+'.</p>':'')
     +[...none].map(([t,n])=>'<p>No DraftKings line for '+esc(list(n,' or '))+' as of '+t+'.</p>').join('')}
 
@@ -225,8 +230,8 @@ function more(r,s,p){
   const pct=x=>Math.round(100*x)+'%';
   return '<div class="more" style="--c:var(--'+s+')">'
     +news(r)
-    +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
-    +ways(r)
+    +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Our chance <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
+    +ways(r,s)
     +moves(r,s,p)
     +versus(r)
     +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
@@ -237,7 +242,9 @@ function empty(){
   const rows=live(),get='Points and threes lines only come in when you tap <b>Update all lines</b>, at the top (it uses odds credits).';
   if(!rows.length)return '<p>No lines for games still to start.</p><p>Rebounds and assists are saved by themselves when DraftKings posts them, up to two days ahead. '+get+'</p>';
   if(F.stat&&!rows.some(r=>r.stat===F.stat))return '<p>No '+STAT[F.stat]+' lines for games still to start.</p><p>'+(F.stat==='pts'||F.stat==='fg3m'?get:'They are saved by themselves when DraftKings posts them.')+'</p><button data-do="stat">Show all markets</button>';
-  if(F.view==='picks')return '<p>No model picks match these filters.</p><button data-do="all">Show all lines</button> <button data-do="clear">Clear filters</button>';
+  const some=rows.filter(r=>!F.stat||r.stat===F.stat),aged=some.filter(r=>r.old).length,what=F.stat?STAT[F.stat]+' ':'';
+  if(F.view==='picks'&&!some.some(r=>r.pick))return '<p>No '+what+'picks at value '+least()+' or more right now.</p><p>'+some.length+' '+what+(some.length===1?'line':'lines')+' checked'+(aged?', '+aged+' of them older than injury news':'')+'.</p><button data-do="all">Show all lines</button>'+(F.stat?' <button data-do="stat">Show all markets</button>':'');
+  if(F.view==='picks')return '<p>No picks match these filters.</p><button data-do="all">Show all lines</button> <button data-do="clear">Clear filters</button>';
   return '<p>No lines match these filters.</p><button data-do="clear">Clear filters</button>'}
 
 function draw(){
@@ -253,9 +260,13 @@ function draw(){
   $('#updated').innerHTML=(got.length?'Lines last updated: '+got.map(s=>STAT[s]+' '+time(D.updated[s])).join(', ')+'.'+(none.length?' No '+none.map(s=>STAT[s]).join(' or ')+' lines yet.':''):'No lines right now.')
     +(rows.length&&!D.injuries_as_of?' <span class="over">No current injury list, so absences are not counted.</span>':'')+(failed?' <span id="trouble">'+esc(failed)+'</span>':'');
   $('#key').innerHTML='<span>'+moveIcon('toward')+' line moved toward the '+(F.view==='picks'?'pick':'side shown')+'</span><span>'+moveIcon('away')+' moved away</span>';
+  const picks=rows.filter(r=>r.pick).length;
+  $('#count').textContent=F.view==='picks'&&picks?picks+(picks===1?' pick':' picks')+' from '+rows.length+(rows.length===1?' line':' lines')+', value of '+least()+' or more':'';
+  $('#rule').textContent='Our chance is our model\'s chance weighed with DraftKings\' price for the same line. Value is how far it is above what the price needs, in points. A pick has a value of '+least()+' or more.';
   const n=F.view==='picks'?pick(r=>hidden(r)&&(F.side==='both'||F.side===r.side)?r.side:null).length:0;
-  $('#old').innerHTML=F.old?'<button data-old="">Showing only lines older than injury news. Back to model picks</button>':n?'<button data-old="1">'+n+(n===1?' pick':' picks')+' hidden: line older than injury news</button>':'';
+  $('#old').innerHTML=F.old?'<button data-old="">Showing only lines older than injury news. Back to our picks</button>':n?'<button data-old="1">'+n+(n===1?' pick':' picks')+' hidden: line older than injury news</button>':'';
   const list=pick();let last=null,html='';
+  $('#key').hidden=!list.length;
   for(const item of list){
     const r=item[0],group=F.sort==='time'?r.event:F.sort==='stat'?r.stat:'';
     if(group&&group!==last){

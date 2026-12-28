@@ -36,7 +36,7 @@ th{color:var(--dim);font-weight:600;font-size:13px}
 th:first-child,td:first-child{text-align:left;padding-left:0}
 td.part{color:var(--dim);font-size:13px;padding-top:14px}
 td small,.dim{color:var(--dim)}td small{display:block;font-size:12px}
-.cols{display:grid;gap:0 40px}
+.cols{display:grid;gap:0 40px}.cols>div{min-width:0}.cols td:first-child{white-space:normal}
 .chips{display:flex;flex-wrap:wrap;gap:6px;padding-top:6px}
 .chips span{background:var(--raise);border-radius:6px;padding:4px 8px;font-size:13px}
 #t-box{overflow:auto;max-height:max(340px,calc(100dvh - 330px));margin-top:8px;border:1px solid var(--raise);border-radius:8px}
@@ -150,38 +150,55 @@ const failed=(el,e)=>{$(el).innerHTML='<p class="warn">Could not be loaded: '+es
 $('#menu').onclick=e=>{const a=e.target.closest('a');if(a&&a.getAttribute('href')===location.hash)route()};
 
 /* Results */
-async function loadResults(){try{const [d,l]=await Promise.all([get('/api/bets/score'),get('/api/admin/lines')]);$('#r-out').innerHTML='<div class="cols"><div>'+scorecard(d)+'</div><div>'+blind(d)+movement(l.moved)+'</div></div>'}catch(e){failed('#r-out',e)}}
+async function loadResults(){try{const [d,l]=await Promise.all([get('/api/bets/score'),get('/api/admin/lines')]);$('#r-out').innerHTML='<div class="cols"><div>'+ours(d.blend)+scorecard(d)+'</div><div>'+blind(d)+movement(l.moved,l.moved_before)+'</div></div>'}catch(e){failed('#r-out',e)}}
 // A bettor's own profit or loss. A unit is one bet of the same size.
 const units=u=>{const v=+u.toFixed(1);return '<b class="'+tone(v)+'">'+signed(v)+'</b>'},result=u=>{const v=+u.toFixed(1);return (v>0?'Profit':v<0?'Loss':'Even')+': '+units(u)+' units'};
+const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',record=(l,g)=>cells([esc(l),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),units(g.units)]);
+const records=rows=>table(['','W-L-ret','Won','Needed','Units'],rows);
+const night=picks=>table(['Pick','Result','Got','Value'],picks.map(p=>cells(['<b>'+esc(p.name)+'</b><small><span class="'+p.side+'">'+p.side+' '+p.line+'</span> '+LONG[p.stat]+' '+odds(p.price)+(p.recorded?', picked '+easternDay(p.recorded)+' ET':'')+'</small>','<span class="'+(p.result==='won'?'up':p.result==='lost'?'down':'dim')+'">'+p.result+'</span>',p.actual==null?'\u2013':p.actual,signed(100*p.gap)])).join(''));
+// The picks shown on /picks, by our model's chance weighed with DraftKings' price. Null until the first is kept.
+function ours(b){
+  const top='<h2>Our picks</h2><p class="dim small">The picks on the picks page, at the first line saved: our model\'s chance weighed with DraftKings\' price.</p>';
+  if(!b)return top+'<p>No picks yet. This record starts with the next new lines.</p>';
+  const done=b.won+b.lost;
+  const wait=b.waiting?many(b.waiting,'pick')+(b.waiting===1?' has':' have')+' no result yet.':'';
+  if(!b.bets)return top+'<p>'+(wait||'No picks yet.')+'</p>';
+  const nights=[...new Set(b.picks.map(p=>p.night))];
+  return top+'<p class="big">Won '+b.won+' of '+done+'</p><p>To break even it needed '+one(b.needed)+'.</p><p>'+result(b.units)+', with 1 unit on each.</p>'+(wait?'<p class="dim">'+wait+'</p>':'')
+    +records(record('Our picks',b)+record('Model alone, since then',b.model_alone))+note('Since '+day(b.since)+'. Each row is its own profit or loss.')
+    +more('By market and side',records(part('By market',5)+b.stat.map(g=>record(cap(LONG[g.label]),g)).join('')+part('By side',5)+b.side.map(g=>record(cap(LONG[g.label]),g)).join('')))
+    +nights.map(n=>{const p=b.picks.filter(x=>x.night===n),k=p.filter(x=>x.result==='won').length;return more(day(n)+': won '+k+' of '+p.filter(x=>x.result==='won'||x.result==='lost').length,night(p))}).join('')}
+// What our model picks by itself, without DraftKings' price: the picks page used these before.
 function scorecard(d){
   const t=d.total,gone=d.excluded.reduce((s,x)=>s+x.n,0),wait=d.waiting?many(d.waiting,'pick')+(d.waiting===1?' is':' are')+' waiting for the game to finish.':'';
   const out=gone?more(many(gone,'pick')+' left out',d.excluded.map(x=>'<p class="small">'+day(x.night)+', '+esc(x.game)+': '+x.n+', '+esc(x.why)+'.</p>').join('')+note('Betting blind leaves out the same lines.')):'';
-  if(!t.n)return '<h2>Scorecard</h2><p>No value picks scored yet. '+wait+'</p>'+out;
+  if(!t.n)return '<h2>Model alone</h2><p>No picks scored yet. '+wait+'</p>'+out;
   // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
   const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
   const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),units(g.units)]);
   const group=(title,gs,name)=>part(title,5)+gs.map(g=>row(name(g.label),g)).join('');
-  return '<h2>Scorecard</h2><p class="dim small">The model\'s value picks, at the first line saved.</p>'
+  return '<h2>Model alone</h2><p class="dim small">What our model picks without DraftKings\' price: a value of 3 or more on its own chance, at the first line saved.</p>'
     +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'.</p><p>'+result(t.units)+', with 1 unit on each.</p><p class="dim">'+say+' '+wait+'</p>'
     +more('By market, side and value',table(['','Won','Needed','Model','Units'],row('All',t)+group('By market',d.groups.stat,l=>cap(LONG[l]))+group('By side',d.groups.side,l=>cap(LONG[l]))+group('By value',d.groups.size,l=>l))
       +(d.lines.n?note('Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.'):'')
       +note('Needed is how many wins the prices take to break even, Model is how many it expected. A unit is one bet of the same size.'+(d.returned?' '+many(d.returned,'pick')+(d.returned===1?' was':' were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.'))
-    +'<h3>Night by night</h3>'+d.nights.map(n=>more(day(n.night)+': won '+n.won+' of '+n.n,table(['Pick','Result','Got','Value'],n.picks.map(p=>cells(['<b>'+esc(p.name)+'</b><small><span class="'+p.side+'">'+p.side+' '+p.line+'</span> '+LONG[p.stat]+' '+odds(p.price)+(p.recorded?', picked '+easternDay(p.recorded)+' ET':'')+'</small>','<span class="'+(p.result==='won'?'up':p.result==='lost'?'down':'dim')+'">'+p.result+'</span>',p.actual==null?'\u2013':p.actual,signed(100*p.gap)])).join('')))).join('')+out}
+    +'<h3>Night by night</h3>'+d.nights.map(n=>more(day(n.night)+': won '+n.won+' of '+n.n,night(n.picks))).join('')+out}
 // Made-up bettors: every over, every under, and the model's value picks that the line then moved toward.
 function blind(d){
   const by=Object.fromEntries(d.bettors.map(b=>[b.label,b])),over=by['every over'],under=by['every under'],mk=d.market;
-  const top='<h2>Betting blind</h2><p class="dim small">1 unit on every over, on every under, on the model\'s picks, or on those the market agreed with. Each row is that bettor\'s own profit or loss.</p>';
+  const top='<h2>Betting blind</h2><p class="dim small">1 unit on every over, on every under, on each pick of our model alone, or on those the market agreed with. Each row is that bettor\'s own profit or loss.</p>';
   if(!over.bets)return top+'<p>Starts when the first games finish.</p>';
-  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),units(g.units)]);
-  const tab=rows=>table(['','W-L-ret','Won','Needed','Units'],rows),three=['every over','every under',"model's picks"];
-  return top+tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
+  const NAME={"model's picks":'Model alone',"model's overs":'Model alone, overs',"model's unders":'Model alone, unders','model + market':'Model alone + market'},row=(l,g)=>record(NAME[l]||cap(l),g);
+  const tab=records,three=['every over','every under',"model's picks"];
+  return top+tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: model alone against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: model alone against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
     +more('By market',tab(over.stat.map(s=>part(cap(LONG[s.label]),5)+three.map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join('')))
-    +more('Model + market',(mk.bets?tab(row('all',mk)+part('By market',5)+mk.stat.map(g=>row(LONG[g.label],g)).join('')+part('By side',5)+mk.side.map(g=>row(LONG[g.label],g)).join('')):'')
-      +note('Bets only the model\'s value picks whose line then clearly moved toward the pick before the game: the number changed, or DraftKings\' own chance rose 3 points or more. It bets at the line and price after that move, not the first ones. '+mk.no_later+' of '+mk.picks+' value picks had no later line saved, so they could never qualify. Most are points and threes, which need another update before the games.'))
+    +more('Model alone + market',(mk.bets?tab(row('all',mk)+part('By market',5)+mk.stat.map(g=>row(LONG[g.label],g)).join('')+part('By side',5)+mk.side.map(g=>row(LONG[g.label],g)).join('')):'')
+      +note('Bets only the picks of our model alone whose line then clearly moved toward the pick before the game: the number changed, or DraftKings\' own chance rose 3 points or more. It bets at the line and price after that move, not the first ones. '+mk.no_later+' of '+mk.picks+' picks had no later line saved, so they could never qualify. Most are points and threes, which need another update before the games.'))
     +note('Every over and every under take the same '+over.bets+' lines, at the line and price the model was judged on. "Ret" is returned: the player sat out or landed on the line. Needed is how often those prices must win to break even.'+(d.left_out?' '+many(d.left_out,'line')+(d.left_out===1?' was':' were')+' left out: only one side had a price, or the player is not in the store.':''))}
-function movement(m){
-  const rows=ORDER.filter(s=>m[s]).map(s=>cells([cap(STAT[s]),m[s].toward,m[s].away,m[s].same])).join('');
-  return '<h2>Line movement</h2><p class="dim small">After each value pick on a first line, which way the line had moved by its last save before tip-off.</p>'+(rows?table(['',moveIcon('toward')+' Toward',moveIcon('away')+' Away','Unchanged'],rows)+note('Clearly more toward than away would be a sign of a real edge. It takes a few hundred picks to tell.'):'<p>No pick has a second saved line yet.</p>')}
+function movement(now,before){
+  const rows=m=>ORDER.filter(s=>m[s]).map(s=>cells([cap(STAT[s]),m[s].toward,m[s].away,m[s].same])).join('');
+  const tab=r=>table(['',moveIcon('toward')+' Toward',moveIcon('away')+' Away','Unchanged'],r),old=rows(before);
+  return '<h2>Line movement</h2><p class="dim small">After each pick on a first line, which way the line had moved by its last save before tip-off.</p>'+'<h3>Our picks</h3>'+(rows(now)?tab(rows(now)):'<p>No pick has a second saved line yet.</p>')+(old?'<h3>Model alone, the picks before those</h3>'+tab(old):'')}
 
 /* Lines and credits */
 const eastern=t=>new Date(t).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'}),easternDay=t=>new Date(t).toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric'})+' '+eastern(t);
@@ -199,7 +216,7 @@ async function loadLines(){
 $('#l-night').onchange=()=>{if(U.step!=='busy')$('#got').innerHTML='';ask();latest()};
 // The night's latest update again, for when it was made elsewhere or the page has been reloaded.
 async function latest(){const n=$('#l-night').value;$('#l-latest').innerHTML='';if(!n)return;
-  try{const v=await get('/api/picks/moves?night='+n);if(n===$('#l-night').value&&v.at&&!$('#got').innerHTML)$('#l-latest').innerHTML=more('What your '+at(v.at)+' update changed',moved(v)||'<p>No model picks to compare.</p>')}catch(e){}}
+  try{const v=await get('/api/picks/moves?night='+n);if(n===$('#l-night').value&&v.at&&!$('#got').innerHTML)$('#l-latest').innerHTML=more('What your '+at(v.at)+' update changed',moved(v)||'<p>No picks to compare.</p>')}catch(e){}}
 const JOBS={closing:['Closing lines',2],watch:['First lines and game lines',10],results:['Finished games',10]};
 function drawJobs(){
   const now=Date.parse(L.now),mins=t=>(now-Date.parse(t))/6e4,bad=[];
@@ -257,7 +274,7 @@ const COLS={
   per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
   lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
     ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(r.bet.value?'<b>':'<span class="dim">')+signed(100*v)+(r.bet.value?'</b>':'</span>')],
-    ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
+    ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Our chance',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],['Model alone',r=>r.bet&&r.bet.model,pct],['DraftKings',r=>r.bet&&r.bet.book,pct],
     ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
 const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
 let tseq=0,nseq=0,deb;
@@ -290,7 +307,7 @@ function drawTable(){
   $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.value)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
     +cols.slice(1).map(([,g,show])=>{const v=g(r);return '<td>'+(v==null?'<span class="dim">\u2013</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="dim">'+(T.season&&(T.night||!lines)?'No matches':'Loading')+'</td></tr>';
   $('#t-info').textContent=tableInfo(rows.length,few);
-  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
+  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with a value of '+100*T.night.lines.pts.value+' or more. ':'')+(lines?'':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
   others(q,new Set(rows.map(r=>r.pid)))}
 // A search also finds players who are in the store but not in this table, such as those out all season.
 let oseq=0;
@@ -332,7 +349,7 @@ function playerGames(d){
     +(d.recent.length?'<h3>Last '+many(d.recent.length,'game')+'</h3>'+table(['Date','Opp','Min','Pts','Reb','Ast','3pm'],d.recent.map(g=>cells([g.date,where(g.ha,g.opp),g.min,g.pts,g.reb,g.ast,g.fg3m])).join('')):'')
     +(d.per36?'<h3>Per 36 minutes, '+seasonName(d.latest_season)+'</h3><div class="chips">'+Object.entries(d.per36).map(([k,x])=>'<span>'+k+' '+(x==null?'\u2013':x)+'</span>').join('')+'</div>':'')}
 function betCard(b,s){const n=Math.min(10,b.games);
-  return '<div class="bet"><b><span class="'+b.side+'">'+cap(b.side)+' '+b.line+'</span> '+STAT[s]+' '+odds(b.price)+'</b>, value <b>'+signed(100*b.gap)+'</b><br><span class="dim">Model '+pct(b.chance)+', needs '+pct(b.need)+', projects '+b.proj+'. '+cap(b.side)+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'.'
+  return '<div class="bet"><b><span class="'+b.side+'">'+cap(b.side)+' '+b.line+'</span> '+STAT[s]+' '+odds(b.price)+'</b>, value <b>'+signed(100*b.gap)+'</b><br><span class="dim">Our chance '+pct(b.chance)+', needs '+pct(b.need)+'. Model alone '+pct(b.model)+', DraftKings '+pct(b.book)+'. Projects '+b.proj+'. '+cap(b.side)+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'.'
     +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+'</div>'}
 async function drawNext(){
   const id=P.id,d=P.data,lines=betsOn(+id);
