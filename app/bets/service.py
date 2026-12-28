@@ -79,9 +79,10 @@ def _reasons(res):
     if injuries.is_unsure(res["status"]):
         found.append(f"{res['status'].lower()}, counted as playing")
     if res["unsure"]:
-        *some, last = res["unsure"]
-        found.append(f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} "
-                     "day-to-day and counted as playing")
+        for word in sorted({word for _, word in res["unsure"]}):
+            *some, last = [name for name, w in res["unsure"] if w == word]
+            found.append(f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} "
+                         f"{word} and counted as playing")
     if attended.count(False) >= MISSED:
         since = attended[::-1].index(False)
         if since == 0:
@@ -180,7 +181,8 @@ def best(stat, night=None):
     rated = projections.project_many(con, sorted(wanted), (stat,), night)
     told = [r for r in rated.values() if r["injuries_as_of"]]
     if told:
-        out["injuries_as_of"], out["injuries_from"] = told[0]["injuries_as_of"], told[0]["injuries_from"]
+        out["injuries_as_of"] = min(r["injuries_as_of"] for r in told)  # the older, if teams differ
+        out["injuries_from"] = " and ".join(sorted({r["injuries_from"] for r in told}, reverse=True))
     for event, seen, tip, home, away, name, line, over, under in lines:
         teams = {abbrev.get(home.split()[-1]), abbrev.get(away.split()[-1])}
         ids = people.get(names.plain(name), [])

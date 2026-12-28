@@ -94,9 +94,12 @@ or removing a feature touches one place.
 - `app/gamelines/`: each game's spread, total and implied totals (`/api/games?night=`), from ESPN's scoreboard at no
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
   show only: `research/README.md` has what they are worth to the projections.
-- `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
-  fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
-  in `injury_lists`. With neither, projections ignore absences rather than guess.
+- `app/injuries/`: the NBA's official report (`official.py`) for each team that has filed for today's game, ESPN's
+  list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched
+  when a card needs it and by the daily pull; every copy is kept in `injury_lists`. With neither, projections ignore
+  absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together, only on
+  game days from 8 hours before the first start to the last, and not again that day after a refusal
+  (`injury_requests` has every answer): don't loosen this, and don't retry around it.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).

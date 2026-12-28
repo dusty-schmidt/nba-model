@@ -79,6 +79,12 @@ CREATE TABLE IF NOT EXISTS injury_lists (
     status TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_injury_lists ON injury_lists(fetched_at);
+-- Every request for the NBA's report, by any process: code is the host's answer, 0 for none, null while waiting.
+CREATE TABLE IF NOT EXISTS injury_requests (
+    asked_at TEXT PRIMARY KEY,
+    report TEXT NOT NULL,
+    code INTEGER
+);
 CREATE TABLE IF NOT EXISTS prop_fetches (
     fetched_at TEXT NOT NULL,
     stat TEXT NOT NULL,
