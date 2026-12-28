@@ -206,10 +206,10 @@ function drawJobs(){
   const rows=Object.entries(JOBS).map(([k,[name,every]])=>{const j=L.jobs[k];
     for(const f of j.failed)if(mins(f.at)<2880)bad.push([f.at,name,f.why]);
     const f=j.failed[j.failed.length-1],late=!j.last||mins(j.last)>every*3+5,broken=f&&(!j.ok||f.at>j.ok);
-    return cells([name+'<small>Every '+every+' minutes</small>',j.last?when(j.last):'Not yet',late?'<span class="warn">Not running</span>':broken?'<span class="warn">Failed</span>':'OK'])});
+    return cells([name+'<small>Every '+every+' minutes. '+(j.last?'Last ran '+when(j.last):'Has not run yet')+'</small>',late?'<span class="warn">Not running</span>':broken?'<span class="warn">Failed</span>':'OK'])});
   bad.sort((a,b)=>a[0]<b[0]?1:-1);
   return '<h2>Timers</h2>'+(L.unsaved?'<p class="warn">Lines of '+many(L.unsaved,'game')+' are paid for but not stored yet. The next run tries again, at no cost.</p>':'')
-    +table(['Timer','Last ran','Now'],rows.join(''))
+    +table(['Timer','Now'],rows.join(''))
     +(bad.length?more(many(bad.length,'failure')+' in two days',bad.slice(0,20).map(([t,n,w])=>'<p><b>'+n+', '+when(t)+'.</b> '+esc(w)+'</p>').join('')):'')}
 function drawLines(){
   const a=L.automatic,l=L.last,left=L.nights[0].credits_left,list=s=>s.map(x=>STAT[x]).join(' and '),last=s=>s?'Last saved '+when(s.at)+'.':'None saved yet.';
