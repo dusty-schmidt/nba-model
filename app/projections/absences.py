@@ -91,6 +91,17 @@ class Absences:
         """The team's regulars who are in `some` and average `least` minutes, most minutes first."""
         return [p for minutes, p in self._regulars(team) if minutes >= least and p in some and self.team(p) == team]
 
+    def regulars(self, team):
+        """[(player, minutes)] for those who average REGULAR minutes, were seen in the team's last RECENT games and are
+        still on it, most minutes first."""
+        return [(p, minutes) for minutes, p in self._regulars(team) if self.team(p) == team]
+
+    def teammates(self, team):
+        """Everyone on the team who averages REGULAR minutes, most first, however long ago they last played: someone
+        coming back is news too."""
+        found = [(self.usual(p), p) for p in self._last.get(team, {}) if self.team(p) == team]
+        return [p for u, p in sorted(((u[0], p) for u, p in found if u is not None), reverse=True) if u >= REGULAR]
+
     def attendance(self, pid, last=10):
         """Whether the player got into each of the team's last games, oldest first, from their first game for it on."""
         team = self.team(pid)

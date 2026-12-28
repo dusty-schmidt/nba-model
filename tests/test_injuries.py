@@ -82,6 +82,30 @@ def test_a_projection_rises_when_the_star_is_out(cards, monkeypatch):
     assert card["stats"]["fg3m"]["out_shift"] == 0
 
 
+def test_a_teammate_in_doubt_is_projected_both_ways(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    res = service.project(cards, MATE)
+    assert [(o["name"], o["word"]) for o in res["open"]] == [("Big Star", "Day-To-Day")]
+    assert res["stats"]["pts"]["proj"] == pytest.approx(17.0) and res["stats"]["pts"]["other"][STAR]["proj"] == pytest.approx(20.6)
+    assert "other" not in res["stats"]["fg3m"]  # the model for threes counts no teammates
+
+
+def test_the_other_way_is_what_the_model_says_when_the_list_says_so(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Doubtful")))
+    doubtful = service.project(cards, MATE)["stats"]["pts"]
+    cards.execute("delete from injury_lists")
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    unsure = service.project(cards, MATE)["stats"]["pts"]
+    assert doubtful["proj"] == pytest.approx(unsure["other"][STAR]["proj"])
+    assert doubtful["other"][STAR]["proj"] == pytest.approx(unsure["proj"])
+
+
+def test_a_teammate_surely_out_or_barely_playing_has_no_other_way(cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out"), ("Deep Bench", "Day-To-Day")))
+    res = service.project(cards, MATE)
+    assert res["open"] == [] and "other" not in res["stats"]["pts"]
+
+
 def test_without_a_fresh_list_nothing_is_assumed(cards, monkeypatch):
     card = service.next_game(MATE)
     assert card["injuries_as_of"] is None and card["out"] == []
@@ -91,7 +115,7 @@ def test_without_a_fresh_list_nothing_is_assumed(cards, monkeypatch):
 def test_a_list_is_kept_reused_and_then_too_old(team, monkeypatch):
     asked = []
     monkeypatch.setattr(injuries, "_get", lambda: asked.append(1) or espn(("Big Star", "Out")))
-    assert injuries.current(team)["status"] == {STAR: "Out"}
+    assert boston(team)["status"] == {STAR: "Out"}
     injuries.current(team)
     assert len(asked) == 1
 
@@ -101,11 +125,11 @@ def test_a_list_is_kept_reused_and_then_too_old(team, monkeypatch):
 
     monkeypatch.setattr(injuries, "_get", down)
     monkeypatch.setattr(injuries, "now", lambda: NOW + timedelta(hours=1))
-    assert injuries.current(team)["as_of"] == "2026-01-20T22:00:00Z"
+    assert boston(team)["as_of"] == "2026-01-20T22:00:00Z"
     injuries.current(team)
     assert len(asked) == 2  # a failure is not retried for every card
     monkeypatch.setattr(injuries, "now", lambda: NOW + timedelta(hours=3))
-    assert injuries.current(team) is None
+    assert injuries.current(team) == {} and boston(team) is None
 
 
 @pytest.mark.parametrize("word, out", [("Out", True), ("Doubtful", True), ("Day-To-Day", False), (None, False)])
@@ -127,49 +151,241 @@ REPORT = ("Injury Report: 01/20/26 05:00 PM Page 1 of 2 Game Date Game Time Matc
           "01/21/2026 08:00 (ET) BOS@NYK Boston Celtics Bench, Deep Out Coach's Decision")
 
 
+LATE = REPORT.replace("New York Knicks NOT YET SUBMITTED Boston Celtics", "Boston Celtics NOT YET SUBMITTED New York Knicks")
+
+
 def test_the_official_report_is_read(team):
     found, filed = injuries.official.read(REPORT, team)
     assert found == [("BOS", "Big Star Jr.", "Out"), ("BOS", "Good Mate", "Questionable"), ("BOS", "Some Unknown", "Out")]
-    assert filed == {"BOS"}  # New York has not filed; Boston's second game does not count
+    assert filed == {"BOS": "2026-01-20"}  # New York has not filed; Boston's second game does not count
 
 
-def test_the_nba_report_steps_in_when_espn_fails(cards, monkeypatch):
-    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
+@pytest.fixture
+def league(team, monkeypatch):
+    """Tonight Boston hosts New York at 7:30 PM Eastern; it is 5 PM. The NBA's host gives `league.text`, or `league.code`."""
+    class Host:
+        text, code, asked = REPORT, None, []
+
+    host = Host()
+    host.asked = []
+    team.execute("insert into game_lines (night, home, away, seen, tip) values "
+                 "('2026-01-20', 'BOS', 'NYK', '2026-01-20T12:00:00Z', '2026-01-21T00:30Z')")
+    team.commit()
+
+    def get(url):
+        host.asked.append(url.rsplit("Report_", 1)[1])
+        if host.code:
+            raise urllib.error.HTTPError(url, host.code, "", {}, None)
+        return host.text
+
+    monkeypatch.setattr(injuries.official, "_get", get)
+    monkeypatch.setattr(injuries.official, "text_of", lambda pdf: pdf)
+    return host
+
+
+def at(monkeypatch, **later):
+    monkeypatch.setattr(injuries, "now", lambda: NOW + timedelta(**later))
+
+
+def boston(con, day="2026-01-20"):
+    return injuries.about(injuries.current(con), "BOS", day)
+
+
+def test_the_leagues_word_comes_before_espns(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day"), ("Good Mate", "Out")))
+    assert boston(team) == {"source": "NBA.com", "as_of": "2026-01-20T21:45:00Z",
+                            "status": {STAR: "Out", MATE: "Questionable"}}
+
+
+def test_a_card_says_whose_word_it_used(league, cards, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Good Mate", "Out")))
+    card = service.next_game(MATE)
+    assert (card["injuries_from"], card["injuries_as_of"], card["status"]) == ("NBA.com", "2026-01-20T21:45:00Z", "Questionable")
+    assert card["stats"]["pts"]["out_shift"] == 5.6
+
+
+def test_available_on_the_leagues_report_clears_espns_out(league, team, monkeypatch):
+    league.text = REPORT.replace("Star Jr., Big Out", "Star Jr., Big Available")
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    assert STAR not in boston(team)["status"]
+
+
+def test_a_player_only_espn_lists_keeps_its_word(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Deep Bench", "Out")))
+    assert boston(team)["status"][BENCH] == "Out"
+
+
+def test_a_team_that_has_not_filed_goes_by_espn(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    listed = injuries.current(team)
+    assert injuries.about(listed, "NYK", "2026-01-20")["source"] == "ESPN"
+    league.text = LATE
+    at(monkeypatch, minutes=20)
+    assert boston(team) == {"source": "ESPN", "as_of": "2026-01-20T22:20:00Z", "status": {STAR: "Out"}}
+
+
+def test_a_team_that_has_not_filed_is_unknown_not_healthy_without_espn(league, cards):
+    league.text = LATE
+    card = service.next_game(MATE)
+    assert card["injuries_as_of"] is None and card["stats"]["pts"]["proj"] == 15.0
+
+
+def test_the_report_steps_in_when_espn_fails(league, cards):
     card = service.next_game(MATE)
     assert card["injuries_from"] == "NBA.com" and card["status"] == "Questionable"
     assert card["stats"]["pts"]["out_shift"] == 5.6
 
 
 @pytest.mark.parametrize("answer", [{}, {"injuries": []}, {"injuries": [{"changed": 1}]}, None])
-def test_an_espn_answer_that_makes_no_sense_counts_as_failing(team, monkeypatch, answer):
+def test_an_espn_answer_that_makes_no_sense_counts_as_failing(league, team, monkeypatch, answer):
     monkeypatch.setattr(injuries, "_get", lambda: answer)
-    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
-    assert injuries.current(team)["source"] == "NBA.com"
+    assert boston(team)["source"] == "NBA.com"
 
 
-def test_a_team_that_has_not_filed_is_unknown_not_healthy(cards, monkeypatch):
-    late = REPORT.replace("New York Knicks NOT YET SUBMITTED Boston Celtics", "Boston Celtics NOT YET SUBMITTED New York Knicks")
-    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, late))
-    card = service.next_game(MATE)
-    assert card["injuries_as_of"] is None and card["stats"]["pts"]["proj"] == 15.0
+def test_a_late_scratch_on_the_next_report_replaces_the_earlier_word(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Good Mate", "Day-To-Day")))
+    assert boston(team)["status"][MATE] == "Questionable"
+    league.text = REPORT.replace("Good Questionable", "Good Out")
+    at(monkeypatch, minutes=15)
+    assert boston(team)["status"][MATE] == "Out"
 
 
-def test_the_newest_report_is_looked_for_back_in_time(monkeypatch):
-    official = injuries.official
-    asked = []
+def test_a_scratch_only_espn_has_heard_of_counts_at_once(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    boston(team)
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out"), ("Deep Bench", "Out")))
+    at(monkeypatch, minutes=11)
+    assert boston(team)["status"][BENCH] == "Out" and len(league.asked) == 1
 
-    def get(url):
-        asked.append(url.rsplit("_", 3)[-3:])
-        if len(asked) < 2:
-            raise urllib.error.HTTPError(url, 403, "", {}, None)
-        return b"pdf"
 
+def test_an_hour_old_report_gives_way_to_newer_espn_player_by_player(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    assert boston(team)["status"][STAR] == "Out"
+    league.code = 500
+    at(monkeypatch, minutes=44)
+    assert boston(team)["source"] == "NBA.com"
+    at(monkeypatch, minutes=46)  # ESPN's word where it has one, the report's for whom only it lists
+    assert boston(team) == {"source": "ESPN", "as_of": "2026-01-20T22:44:00Z",
+                            "status": {STAR: "Day-To-Day", MATE: "Questionable"}}
+
+
+def test_an_hour_old_report_still_leads_an_older_espn_list(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    at(monkeypatch, minutes=-10)
+    injuries.fetch(team)  # ESPN's list of 4:50, the report of 4:45
     monkeypatch.undo()
-    monkeypatch.setattr(official, "_get", get)
-    monkeypatch.setattr(official, "text_of", lambda pdf: "text")
-    at, text = official.newest(datetime(2026, 1, 20, 22, 7, tzinfo=timezone.utc))
-    assert asked == [["2026-01-20", "05", "00PM.pdf"], ["2026-01-20", "04", "45PM.pdf"]]
-    assert (at.hour, at.minute, text) == (16, 45, "text")
+    monkeypatch.setattr(injuries, "_get", lambda: 1 / 0)
+    monkeypatch.setattr(injuries.official, "_get", lambda url: league.text)
+    monkeypatch.setattr(injuries.official, "text_of", lambda pdf: pdf)
+    at(monkeypatch, minutes=15)
+    assert injuries.current(team)["NBA.com"]["as_of"] == "2026-01-20T22:00:00Z"
+    monkeypatch.setattr(injuries.official, "_get", lambda url: 1 / 0)
+    at(monkeypatch, minutes=75)
+    assert boston(team)["source"] == "NBA.com" and boston(team)["status"][STAR] == "Out"
+
+
+@pytest.mark.parametrize("game", ["2026-01-20", "2026-01-21"])
+def test_the_report_is_the_backup_at_any_hour(league, team, monkeypatch, game):
+    """Before the hours when it is asked anyway, and on a day without games: a report on the next day's."""
+    league.text = REPORT.replace("01/20/2026", game[5:7] + "/" + game[8:] + "/2026").replace("01/21/2026 08:00", "01/22/2026 08:00")
+    if game == "2026-01-21":
+        team.execute("delete from game_lines")
+    at(monkeypatch, hours=-7)
+    assert boston(team, game)["source"] == "NBA.com" and boston(team, game)["status"][STAR] == "Out"
+    injuries._failed.clear()
+    at(monkeypatch, hours=-7, minutes=14)
+    assert boston(team, game)["source"] == "NBA.com" and len(league.asked) == 1
+
+
+def test_a_refusal_also_ends_the_backup_for_the_day(league, team, monkeypatch):
+    league.code = 403
+    at(monkeypatch, hours=-7)
+    assert boston(team) is None
+    at(monkeypatch, hours=-1)
+    assert boston(team) is None and len(league.asked) == 1
+
+
+def test_the_report_speaks_only_of_todays_game(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    assert boston(team, "2026-01-21")["source"] == "ESPN"
+    league.text = REPORT.replace("01/20/2026", "01/21/2026")  # a report that has moved on to the next day
+    at(monkeypatch, minutes=15)
+    assert boston(team)["source"] == "ESPN"
+
+
+def test_the_host_is_asked_at_most_every_15_minutes_whoever_asks(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    for minutes in (0, 5, 14):
+        at(monkeypatch, minutes=minutes)
+        injuries._failed.clear()  # as another process would have it
+        injuries.fetch(team)
+    assert league.asked == ["2026-01-20_04_45PM.pdf"]
+    at(monkeypatch, minutes=15)
+    injuries.fetch(team)
+    assert league.asked[1:] == ["2026-01-20_05_00PM.pdf"]
+    assert team.execute("select * from injury_requests").fetchall() == [
+        ("2026-01-20T22:00:00Z", "2026-01-20T21:45:00Z", 200), ("2026-01-20T22:15:00Z", "2026-01-20T22:00:00Z", 200)]
+
+
+@pytest.mark.parametrize("code", [401, 403, 429])
+def test_a_refusal_ends_it_for_the_day(league, team, monkeypatch, code):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    league.code = code
+    assert boston(team)["source"] == "ESPN"
+    league.code = None
+    at(monkeypatch, hours=1)
+    assert boston(team)["source"] == "ESPN" and len(league.asked) == 1
+    assert team.execute("select code from injury_requests").fetchall() == [(code,)]
+
+
+@pytest.mark.parametrize("code", [404, 500])
+def test_a_missing_file_or_a_fault_is_tried_again_in_15_minutes(league, team, monkeypatch, code):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    league.code = code
+    assert boston(team)["source"] == "ESPN" and len(league.asked) == 1
+    league.code = None
+    at(monkeypatch, minutes=15)
+    assert boston(team)["source"] == "NBA.com"
+
+
+def test_the_host_down_falls_back_to_espn(league, team, monkeypatch):
+    def down(url):
+        raise TimeoutError
+
+    monkeypatch.setattr(injuries.official, "_get", down)
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    assert boston(team)["source"] == "ESPN"
+    assert team.execute("select code from injury_requests").fetchall() == [(0,)]
+
+
+@pytest.mark.parametrize("later, asks", [({"hours": -5, "minutes": -31}, 0), ({"hours": -5, "minutes": -29}, 1),
+                                         ({"hours": 2, "minutes": 29}, 1), ({"hours": 2, "minutes": 31}, 0)])
+def test_the_host_is_asked_only_in_the_hours_before_the_games(league, team, monkeypatch, later, asks):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    at(monkeypatch, **later)
+    injuries.current(team)
+    assert len(league.asked) == asks
+
+
+def test_the_host_is_not_asked_on_a_day_without_games(league, team, monkeypatch):
+    team.execute("delete from game_lines")
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    injuries.current(team)
+    assert league.asked == []
+
+
+def test_the_request_names_a_plain_client(monkeypatch):
+    monkeypatch.undo()
+    sent = []
+
+    class Reply:
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def read(self): return b"pdf"
+
+    monkeypatch.setattr(injuries.official.urllib.request, "urlopen", lambda ask, timeout: sent.append(ask) or Reply())
+    assert injuries.official._get("https://example.test/a.pdf") == b"pdf"
+    assert sent[0].get_header("User-agent") == "nba-model/1.0"
 
 
 @pytest.mark.parametrize("printed, stored", [
@@ -202,12 +418,20 @@ def test_a_listed_name_nobody_has_is_told_not_dropped(team, client, monkeypatch)
     team.commit()
     monkeypatch.setattr(injuries, "_get", lambda: espn(
         ("Big Star", "Out"), ("Never Played", "Out"), ("Who Knows", "Out"), ("Same Name", "Day-To-Day")))
-    assert injuries.current(team)["status"] == {STAR: "Out"}
+    assert boston(team)["status"] == {STAR: "Out"}
     assert client.get("/api/admin/lines").json()["unmatched"] == [
         {"team": "BOS", "name": "Same Name", "status": "Day-To-Day"}, {"team": "BOS", "name": "Who Knows", "status": "Out"}]
 
 
-def test_the_report_tells_of_a_name_nobody_has(team, monkeypatch):
-    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
+def test_the_report_tells_of_a_name_nobody_has(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
     injuries.current(team)
     assert injuries.unmatched(team) == [{"team": "BOS", "name": "Some Unknown", "status": "Out"}]
+
+
+def test_a_report_never_stands_in_for_espns_whole_list(league, team, monkeypatch):
+    """The shadow log's frozen code, and any older version, take the newest rows of injury_lists as every team's."""
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
+    injuries.current(team)
+    assert team.execute("select distinct source from injury_lists").fetchall() == [("ESPN",)]
+    assert team.execute("select count(*) from injury_reports").fetchone()[0] == 4
