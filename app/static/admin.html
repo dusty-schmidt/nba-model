@@ -221,7 +221,8 @@ function drawLines(){
     +'<p><b>Closing lines.</b> '+how[a.closing]+' Stops at '+a.closing_floor+' credits. '+last(l.closing)+'</p>'
     +note('An update of yours can go below both limits, and then the automatic saves stop.')+drawJobs()
     +'<h2>Where the credits went</h2>'+(L.days.length?table(['Day','You','First','Closing','Left'],L.days.map(d=>cells([day(d.day),n(d.yours),n(d.first),n(d.closing),d.left===null?'\u2013':d.left])).join('')):'<p>Nothing spent yet.</p>')
-    +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')}
+    +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')
+    +(L.unmatched.length?'<h2>Injured players not recognised</h2><p class="warn">These names on the injury list match no player, or more than one, so they count as playing: '+esc(L.unmatched.map(u=>u.name+' ('+u.team+', '+u.status+')').join(', '))+'.</p>':'')}
 
 /* Games */
 let gseq=0;

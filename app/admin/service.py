@@ -5,6 +5,7 @@ from app import jobs, store
 from app.bets import feed, watch
 from app.bets import service as bets
 from app.config import settings
+from app.injuries import service as injuries
 from app.picks import service as picks
 
 RECENT = 40  # saves listed one by one
@@ -60,5 +61,6 @@ def lines():
                       "daily": settings.closing_daily},
         "jobs": {name: jobs.state(name) for name in jobs.NAMES},
         "unsaved": len(feed.held()),
+        "unmatched": injuries.unmatched(con),
         "moved": {stat: bets.moved(con, stat) for stat in bets.STATS},
         "days": _days(found), "saves": found[:-RECENT - 1:-1]}

@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import numpy as np
 import pytest
 
-from app import store
+from app import names, store
 from app.injuries import service as injuries
 from app.matchups import service as matchups
 from app.projections import absences, service
@@ -129,7 +129,7 @@ REPORT = ("Injury Report: 01/20/26 05:00 PM Page 1 of 2 Game Date Game Time Matc
 
 def test_the_official_report_is_read(team):
     found, filed = injuries.official.read(REPORT, team)
-    assert found == [("BOS", "Big Star Jr.", "Out"), ("BOS", "Good Mate", "Questionable")]
+    assert found == [("BOS", "Big Star Jr.", "Out"), ("BOS", "Good Mate", "Questionable"), ("BOS", "Some Unknown", "Out")]
     assert filed == {"BOS"}  # New York has not filed; Boston's second game does not count
 
 
@@ -170,3 +170,44 @@ def test_the_newest_report_is_looked_for_back_in_time(monkeypatch):
     at, text = official.newest(datetime(2026, 1, 20, 22, 7, tzinfo=timezone.utc))
     assert asked == [["2026-01-20", "05", "00PM.pdf"], ["2026-01-20", "04", "45PM.pdf"]]
     assert (at.hour, at.minute, text) == (16, 45, "text")
+
+
+@pytest.mark.parametrize("printed, stored", [
+    ("Sarr, Alexandre", "Alex Sarr"), ("Carrington, Carlton", "Bub Carrington"), ("Yang, Hansen", "Yang Hansen"),
+    ("Cenac Jr., Christopher", "Chris Cenac Jr."), ("Udeh, Jr., Ernest", "Ernest Udeh Jr."),
+    ("L ó pez, Karim", "Karim López"), ("Lopez, Karim", "Karim López")])
+def test_names_the_report_writes_its_own_way(team, printed, stored):
+    store.upsert_player(team, STAR, stored)
+    report = REPORT.replace("Star Jr., Big", printed)
+    found, _ = injuries.official.read(report, team)
+    assert [s for _, n, s in found if names.players(team).get(names.plain(n)) == [STAR]] == ["Out"]
+
+
+@pytest.mark.parametrize("other", ["Olivier Sarr", "Chris Carrington", "Hansen Young", "Brook Lopez", "Holland Ron"])
+def test_a_shared_surname_is_not_a_match(team, other):
+    store.upsert_player(team, STAR, other)
+    for name in ("Alexandre Sarr", "Carlton Carrington", "Hansen Yang", "Karim Lopez", "Ron Holland"):
+        assert names.players(team).get(names.plain(name)) is None
+
+
+def test_draftkings_short_name(team):
+    store.upsert_player(team, STAR, "Ronald Holland II")
+    assert names.players(team)[names.plain("Ron Holland")] == [STAR]
+
+
+def test_a_listed_name_nobody_has_is_told_not_dropped(team, client, monkeypatch):
+    store.upsert_player(team, 90, "Never Played")
+    store.upsert_player(team, MATE, "Same Name")
+    store.upsert_player(team, BENCH, "Same Name Jr.")
+    team.commit()
+    monkeypatch.setattr(injuries, "_get", lambda: espn(
+        ("Big Star", "Out"), ("Never Played", "Out"), ("Who Knows", "Out"), ("Same Name", "Day-To-Day")))
+    assert injuries.current(team)["status"] == {STAR: "Out"}
+    assert client.get("/api/admin/lines").json()["unmatched"] == [
+        {"team": "BOS", "name": "Same Name", "status": "Day-To-Day"}, {"team": "BOS", "name": "Who Knows", "status": "Out"}]
+
+
+def test_the_report_tells_of_a_name_nobody_has(team, monkeypatch):
+    monkeypatch.setattr(injuries.official, "newest", lambda now: (now, REPORT))
+    injuries.current(team)
+    assert injuries.unmatched(team) == [{"team": "BOS", "name": "Some Unknown", "status": "Out"}]
