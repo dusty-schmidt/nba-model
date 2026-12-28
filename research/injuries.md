@@ -14,51 +14,60 @@ Live is the app's own method on the day (whatever injury source it reads then), 
    *What shaped it:* 245 of 662 such players sat (60 minute reports) and 811 of 1,754 (5 hours), 2025-26 and this season to December 26. A single 46% failed on
    October 30 to December 22 (points +0.00024 [-0.00002, +0.00053]). The rate has fallen each season, so this one can be wrong too.
    *Later, as its own candidate:* the no-line signal, once 100 regulars without a line have been logged. Today's record is 6 of 22 who sat.
-2. **E (15+ list)** from `teammates.md`, as it stands: W = 10, t = 2.0, its strengths fitted once on the reports to December 26 and then left alone. **Threes are
-   scored alone** as candidate 2b, because that is the only stat that passed before. 2a is pts, reb and ast.
-3. **Coming back** (pts, reb, ast). The live figures count a missing regular for his first five missed games only, so after a long absence his return gives back
-   little: 67% of the games he missed for 6 to 10, 31% for 11 to 20. Candidate: in the *history* a player's next game is compared with, count him as missing in
-   every game he missed within those 20, if he is back tonight after missing **eleven** or more and has 15+ usual minutes. Nothing else changes, and the live boosters are not
-   fitted again. It differs from live only for his teammates, in his first 20 games back. The returning player's own projection is left alone: there is no candidate for it yet.
-   *Changed December 27, before any scored night:* it said six or more; the results below show no leaning for 6 to 10.
-4. **First game without a star** (pts, reb, ast, fg3m), added December 27 after the results below and before any scored night. When a teammate averaging 28+ minutes is counted out after playing
-   all of the team's last five games, add to live: **0.61 points, 0.21 rebounds, 0.14 assists, 0.07 threes**. Fixed numbers, the leanings measured below, for players averaging 15+ minutes; the spread is live's for the new mean.
+2. **E (15+ list)** from `teammates.md`, as it stands: W = 10, t = 2.0, its strengths fitted once on the reports to December 26 and then left alone.
+   - **2a** (pts, reb, ast): only for a player with a 15+ minute teammate newly out (seen in the team's last five); live otherwise. *Changed December 27, before any scored night:* it was for every
+     game, but in the replay's 8,520 player-games with no such teammate out it made squared error worse in all three stats and put points 0.29 too high.
+   - **2b** (threes): every game, since it helped in both groups.
+3. **Coming back: withdrawn December 27, before any scored night.** Counting a returning regular in all the games he missed made the replay worse, not better (points -0.00064 Brier, z -3.3; 6,953
+   player-games in his first 20 games back). Teammates do run high on his first night back after 11 to 20 missed games, but not over the games that follow. No candidate replaces it: about
+   three player-games a night are affected, too few to test this season.
+4. **First game without a star** (pts first, then reb, ast, fg3m). When a teammate averaging 28+ minutes is counted out after playing all of the team's last five games, add to live:
+   **0.46 points, 0.16 rebounds, 0.10 assists, 0.05 threes**, for players averaging 15+ minutes; the spread is live's for the new mean. These are three quarters of the leanings measured below (0.61, 0.21, 0.14,
+   0.07): measured and tested on the same games, the full size is likely too much.
 
-## Rule
+## Rule (two looks; replaces the single look, December 27, before any scored night)
 
-Players averaging 15+ minutes, three lines around the last-20 average as in the other tests, every game with a saved row. Real DraftKings lines are shown beside it
-and decide nothing. For each candidate and stat, against live on the same games:
+Players averaging 15+ minutes; three lines around the last-20 average, as in the other tests; against live on the same games. Real DraftKings lines are shown beside it and decide nothing.
 
-- **Pass:** the Brier gain's 95% interval, resampling dates, is above zero, **and** mean squared error is no worse. Absolute error is shown and doesn't decide: it rewards aiming
-  at the typical game rather than the average.
-- Each stat stands alone, except 2a, which needs two of its three. Thirteen tests make a lucky pass likely enough that one passing with a low end under a tenth of its gain is reported as weak.
-- **One look**, on the date below. Until then only the number of saved games and errors is checked, never the scores. No extension if it misses.
-- Candidate 3 is scored also on games where it differs from live, 4 likewise, and 1 where a teammate is Questionable, besides all games; **all games decide**.
-- A pass is reported, not shipped. Changing a rate, strength or cutoff makes a new candidate with a new start.
+- **Main measure: only the player-games a candidate changes.** 1: a teammate is Questionable. 2a: a 15+ regular is newly out. 2b: all games. 4: first game without a 28+ minute regular.
+- **No harm on the rest:** 1, 2a and 4 are live itself there, which the log must show (any difference is a fault, and stops the test). For 2b nothing is left over.
+- **Look 1: games to February 18, 2027** (the last before the All-Star break). Pass if the Brier gain's **99.6%** interval is above zero (z 2.89), nights resampled, and squared error is no worse.
+- **Look 2: games to April 11, 2027** (the last day). The same with a **95.1%** interval (z 1.97).
+- Together these pass a useless candidate 2.5% of the time, as the single 95% look did (O'Brien-Fleming limits, for 386 and 738 games). If the share of games logged by February 18 is off by more than a tenth, the
+  limits are worked out again from the counts alone, before any score is looked at.
+- **Order for candidate 4:** points is the test. Rebounds counts only if points has passed, assists only after rebounds, threes only after assists, so four stats don't make four chances. In 1 and 2a each stat
+  stands alone, as before, with a 2.5% chance each.
+- Between looks only the number of saved games and errors is checked. What passes at look 1 is reported and can go live then; what doesn't goes on to look 2. Nothing goes live without passing.
+- Changing a rate, a number or a cutoff makes a new candidate with a new start.
+
+### How likely each is to pass
+
+From the replay's own nights, resampled 8,000 times. "As replayed" is hopeful, because the candidates were shaped on those games; "half" is what is left if half of the gain was luck.
+
+| candidate | changed player-games a night | by look 1: as replayed / half | by look 2: as replayed / half |
+|---|---|---|---|
+| **4, points** | 13 | 46% / 9% | **96% / 48%** |
+| 4, rebounds (alone) | 13 | 17% / 4% | 70% / 25% |
+| 4, assists; threes (alone) | 13 | 4%; 5% / 1% | 28%; 31% / 11% |
+| 2a, points | 88 | 35% / 6% | 92% / 39% |
+| 2a, rebounds; assists | 88 | 12%; 15% / 2%; 3% | 62%; 69% / 20%; 23% |
+| 2b, threes | 125 | 61% / 9% | 99% / 58% |
+| 1, points | about 13 | 13% / - | 67% / - |
+| 1, rebounds; assists | about 13 | 3% / - | 32%; 30% / - |
+
+So: **little chance at either look** for candidate 1 in rebounds and assists and for 4 in assists and threes. At look 1 only 2b, 4 points and 2a points have a real chance, and none is likely if half the gain was luck.
+Candidate 1 is from the retest's published interval, not resampled. Candidate 4's numbers from 2025-26 alone gained in all four stats on 2026-27 (points +0.0031 Brier, 798 player-games), the best sign that it is real.
 
 ## Shadow log
 
-One job a night. In the 60 to 75 minutes before each game it asks the running app for that game's players and stores, for each player and stat: live, each candidate, the
-spread, the report and its time, who was counted out or in doubt, the commit, and when it was saved. A row saved after the real start is dropped. Nothing shows or uses
-it, and a night without rows stays without: never filled in afterwards.
+Runs outside the app. Each run copies the live store read-only into its own folder, works on the copy with the app's own code at **one pinned commit**, and appends to its own file. The app, its store and its timers are not touched.
 
-- **CPU.** Each extra run of the models costs one prediction, not a fit: the fitted boosters are in the app's memory. At most eight mixes for candidate 1, one run each for 2 and
-  3. The cost has to be measured on a copy before it runs; the limit is 10 seconds a game on two threads, outside the closing-line saves.
-- **The app's nightly refit moves live**, so candidate 1 and 3 move with it: they change what the live model is asked, not the model. Candidate 2 adds its frozen strengths to
-  the live projection without teammates.
-
-**How many games.** 8,050 scored player-games came in the 67 days to December 26, about 120 a day. Games needed for an 80% chance to see a gain of the size seen before
-(standard error at most the gain / 2.8), from the intervals of the earlier tests:
-
-| candidate | gain hoped for | games | reached about |
-|---|---|---|---|
-| 2b threes | 0.0007 | 5,000 | February 8, 2027, a week later with the All-Star break |
-| 2a, points | 0.0011 | 12,000 | early April |
-| 1, points | 0.00026 | 14,000 | end of the regular season (April 11) |
-| 3 | unknown | not known: about 10 games a day differ from live | end of the regular season |
-| 4 | unknown | not known: about 13 games a day differ | end of the regular season |
-
-So **2b is looked at once 5,000 games are saved, and the rest once, after April 11.** Candidate 1 will likely miss even if it is real; it is logged because it costs little.
+- **When:** a timer at 10, 25, 40 and 55 minutes past the hour. It does nothing unless a game starts in 60 to 75 minutes and isn't logged. Four to seven working runs a night.
+- **Injuries:** one ESPN request in each working run, kept in its own file, because the app's list can be hours old when nobody opens a page. Never a request for the league's report: it uses the ones the app has saved.
+- **Cost, measured on a copy:** 7 seconds on two threads to fit the models (11 seconds of CPU), then 0.7 seconds a game; 335 MB of memory. A limit of two cores and three minutes.
+- **A row** for each player and stat: game, listed start, when saved, commit, the last-20 average, live's mean and spread, each candidate's mean (for 1 its three chances), who was out or in doubt with word, minutes and the list's time.
+  A row saved after the real start is dropped, and a night without rows stays without.
+- "Live" is therefore the pinned commit. Candidate 1 needs the league's words, so it starts on the first night the app saves them, and counts from there.
 
 ## Exploratory: is live biased for teammates when a star sits?
 
