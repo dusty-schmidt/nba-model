@@ -43,7 +43,8 @@ def newest(now):
 
 def read(text, con):
     """([(team, name, status)], {teams that have filed}), for each team's next game in the report.
-    A team without a game in it, or still to file, is not among the filed: nothing is known."""
+    A team without a game in it, or still to file, is not among the filed: nothing is known. A player the
+    store doesn't know is given with the last word before the comma as his surname."""
     abbrev = dict(con.execute("select name, abbrev from teams"))
     people = names.players(con)
     marks = re.compile(
@@ -53,7 +54,8 @@ def read(text, con):
     first_day, waiting, found = {}, set(), []
     # "Last, First Status": split at commas, so each piece opens with a first name and status and
     # ends with the next player's last name, after the reason and any new date, game or team.
-    pieces = text.split(",")
+    text = re.sub(r"(\w) ([^\W\d_a-zA-Z]) (?=\w)", r"\1\2", text)  # "L ó pez"
+    pieces = re.sub(r", (Jr|Sr|II|III|IV)\b(\.?),", r" \1\2,", text).split(",")  # "Udeh, Jr., Ernest"
     for n, piece in enumerate(pieces):
         if n:
             player = re.match(r" ?(\S+(?: \S+){0,2}?) (" + STATUS + r")\b", piece)
@@ -64,6 +66,9 @@ def read(text, con):
                     if words[k][0].isalpha() and names.plain(name) in people:
                         found.append((team, name, player[2]))
                         break
+                else:
+                    last = words[-2:] if names.SUFFIX.search(f" {words[-1].lower().strip('.')}") else words[-1:]
+                    found.append((team, f"{player[1]} {' '.join(last)}", player[2]))
         for mark in marks.finditer(piece):
             if mark["date"]:
                 month, date, year = mark["date"].split("/")
