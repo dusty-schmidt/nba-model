@@ -105,6 +105,14 @@ def test_a_restart_or_another_process_does_not_ask_again(clock, team):  # noqa: 
     assert len(clock.asked) == 2
 
 
+def test_a_request_cut_short_by_a_restart_is_made_again_soon(clock, team):  # noqa: F811
+    clock.to(10)
+    team.execute("insert into espn_requests values (?, null)", (injuries._stamp(clock.now),))
+    team.commit()
+    clock.run(11)
+    assert [t - DAY for t in clock.asked] == [timedelta(hours=10, minutes=m) for m in (5, 35)]
+
+
 def test_two_at_the_same_moment_make_one_request(clock, team):  # noqa: F811
     clock.to(18)
     ready = threading.Barrier(4)
@@ -134,7 +142,7 @@ def test_espn_down_is_left_alone_for_longer_and_the_league_steps_in(clock, team)
     clock.error = OSError("down")
     clock.to(9)
     clock.run(11)
-    assert gaps(clock.asked) == {30} and len(clock.league.asked) == 4
+    assert gaps(clock.asked) == {5, 10, 20, 30} and len(clock.league.asked) == 4
     clock.asked.clear()
     clock.to(17)
     clock.run(19)

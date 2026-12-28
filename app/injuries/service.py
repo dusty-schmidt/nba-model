@@ -116,6 +116,8 @@ def _espn_down(con):
 
 def _fetch_espn(con):
     """Keep ESPN's list as it is now, unless it was asked too short a while ago, by any process. OSError if it gives none."""
+    if not con.in_transaction:
+        con.execute("begin immediate")  # so that `asked` is not from before a wait for the store
     asked = _stamp(now())
     mine = con.execute("insert into espn_requests (asked_at) select ? where not exists "
                        "(select 1 from espn_requests where asked_at>?)", (asked, _stamp(now() - _wait(con)))).rowcount
@@ -170,16 +172,17 @@ def fetch(con):
     _fetch_league(con)
 
 
-def _asked(con, table):
+def _asked(con, table, which=""):
     """How long ago a source was last asked, by anyone."""
-    last = con.execute(f"select max(asked_at) from {table}").fetchone()[0]
+    last = con.execute(f"select max(asked_at) from {table} {which}").fetchone()[0]
     return now() - datetime.fromisoformat(last.replace("Z", "+00:00")) if last else timedelta.max
 
 
 def check(con, every):
     """For watch.py: ask each source not asked for `every`, whatever the pages need. The limits of _fetch_espn and
     official.newest hold all the same. The league's report is asked for soon after one comes out, not midway to the next."""
-    if _asked(con, "espn_requests") >= every:
+    # One without an answer, such as when a release stops the app midway, is followed up as soon as _wait allows.
+    if _asked(con, "espn_requests", "where code=200") >= every:
         try:
             _fetch_espn(con)
         except OSError:
