@@ -87,7 +87,7 @@ or removing a feature touches one place.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines,
   then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
   a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
-  `prop_picks` holds what the model said about each player's first line (late additions from the copy before
+  `prop_picks` holds what the model said about each player's first line that wasn't old (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines, and a third who takes only the value
   picks the line then clearly moved toward, at the later line and price (`moved_to`).
@@ -96,7 +96,9 @@ or removing a feature touches one place.
   show only: `research/README.md` has what they are worth to the projections.
 - `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
   fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
-  in `injury_lists`. With neither, projections ignore absences rather than guess.
+  in `injury_lists`. With neither, projections ignore absences rather than guess. `history.py` says from those lists
+  who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
+  teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).

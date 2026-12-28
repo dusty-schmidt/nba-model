@@ -186,7 +186,7 @@ const COLS={
  avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
  per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
  lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
-  ['Value',r=>r.bet&&r.bet.gap,(v,r)=>'<b class="'+(v>=0.03?'over':'sub')+'">'+(v>0?'+':'')+(100*v).toFixed(1)+'</b>'+(r.bet.notes.length?' <span style="color:#facc15">⚠</span>':'')],
+  ['Value',r=>r.bet&&r.bet.gap,(v,r)=>'<b class="'+(r.bet.value?'over':'sub')+'">'+(v>0?'+':'')+(100*v).toFixed(1)+'</b>'+(r.bet.notes.length?' <span style="color:#facc15">⚠</span>':'')],
   ['Pick',r=>r.bet&&r.bet.side,(v,r)=>v+' '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
   ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
 const NAME=['Player',r=>flat(r.name)];
@@ -221,7 +221,7 @@ function drawTable(){const lines=T.view==='lines',cols=[NAME,...COLS[T.view]],[b
  const val=cols.find(c=>c[0]===by)[1],none=v=>v==null;
  rows=rows.map(r=>[val(r),r]).sort(([a,x],[b,y])=>none(a)-none(b)||(none(a)?0:(a<b?-1:a>b?1:0)*dir)||(lines?(y.proj[$('#t-stat').value]||0)-(x.proj[$('#t-stat').value]||0):0)||(flat(x.name)<flat(y.name)?-1:1)).map(x=>x[1]);
  $('#t-box thead').innerHTML='<tr>'+cols.map(([h])=>'<th'+(h===by?' aria-sort="'+(dir<0?'descending':'ascending')+'"':'')+'><button data-h="'+h+'">'+h+(h===by?(dir<0?' ▼':' ▲'):'')+'</button></th>').join('')+'</tr>';
- $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td>'+(betsOn(r.pid).some(([,b])=>b.gap>=0.03)?'<span class="dot" title="has a line with value">●</span> ':'')+'<span class="nm">'+esc(r.name)+'</span>'+'<div class="sub">'+(r.team||'')+(r.opp?(r.ha==='H'?' vs ':' @ ')+r.opp:'')+(r.status?' · '+esc(r.status):'')+'</div></td>'
+ $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td>'+(betsOn(r.pid).some(([,b])=>b.value)?'<span class="dot" title="has a line with value">●</span> ':'')+'<span class="nm">'+esc(r.name)+'</span>'+'<div class="sub">'+(r.team||'')+(r.opp?(r.ha==='H'?' vs ':' @ ')+r.opp:'')+(r.status?' · '+esc(r.status):'')+'</div></td>'
   +cols.slice(1).map(([,get,show])=>{const v=get(r);return '<td>'+(v==null?'<span class="sub">–</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="sub">'+(T.season&&(T.night||!lines)?'no matches':'loading…')+'</td></tr>';
  $('#t-info').textContent=tableInfo(rows.length,few);
  $('#t-note').innerHTML=(T.night&&T.night.night?'<span class="dot">●</span> has a rebounds, assists, points or threes line on '+nightName(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'⚠ has a warning: tap the player to read it.':T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+(lines?'':'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.')}
@@ -305,11 +305,11 @@ function drawNights(d){const el=$('#b-night'),all=d.night&&!d.nights.includes(d.
 function drawBets(d){const what=$('#b-stat').selectedOptions[0].text;drawNights(d);
  $('#b-cost').textContent='Updates points, rebounds, assists, threes and game lines for this night. '+(d.cost?'Costs up to '+d.cost+' credits.':'No games left to start, so it costs nothing.');
  $('#b-info').textContent=!d.has_key?'No odds key yet. In Termux: lab secrets add odds-api.env ODDS_API_KEY':!d.as_of?'No '+what+' lines yet.':'lines from '+when(d.as_of)+' · '+d.games+(d.games===1?' game':' games')+(d.credits_left==null?'':' · '+d.credits_left+' credits left')+(d.bets.length?(d.injuries_as_of?' · injuries from '+d.injuries_from+', '+at(d.injuries_as_of):' · no current injury list, so absences are not counted'):'');
- const good=d.bets.filter(b=>b.gap>=0.03),rest=d.bets.filter(b=>b.gap<0.03);
+ const good=d.bets.filter(b=>b.value),rest=d.bets.filter(b=>!b.value);
  let h='';
  if(d.as_of&&!d.bets.length&&!d.unrated.length)h+='<div class="card sub">No '+what+' lines for games still to start. Rebounds and assists are checked every 10 minutes and saved when they go up.</div>';
  if(d.bets.length)h+='<h3>value · '+good.length+' of '+d.bets.length+'</h3>'+(good.map(b=>betCard(b,what)).join('')||'<div class="card sub">Nothing worth a look at these prices.</div>');
- if(rest.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+rest.length+' with little or no value</summary>'+rest.map(b=>betCard(b,what)).join('')+'</details>';
+ if(rest.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+rest.length+' with little or no value, or an old line</summary>'+rest.map(b=>betCard(b,what)).join('')+'</details>';
  if(d.unrated.length)h+='<details><summary class="sub" style="cursor:pointer;padding:10px 0">'+d.unrated.length+' not rated</summary><div class="card sub">'+d.unrated.map(u=>esc(u.name)+' '+u.line+': '+esc(u.why)).join('<br>')+'</div></details>';
  if(d.bets.length)h+='<div class="note">Value is in percentage points; under 3 is within the model\'s error. It counts players listed as out, but not limited minutes or late lineup news, and is not proven: on the first night checked against real lines the picks won 24 of 50, about 31 expected. The biggest gaps are where it is most likely to be missing something.</div>';
  if(d.moved)h+='<div class="note">After its value picks on first '+what+' lines, the line moved toward the pick '+d.moved.toward+' times and away '+d.moved.away+' times by tip-off'+(d.moved.same?', and did not move '+d.moved.same+' times':'')+'. Clearly more toward than away would be a sign of a real edge; it takes a few hundred picks to tell.</div>';

@@ -278,8 +278,10 @@ def project_many(con, pids, stats=STATS, on=None):
                     "games": len(history), "log": history, "team": team,
                     "next": matchups.next_game(con, team, on) if team else None, "stats": {},
                     "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
-                    "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [],
+                    "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [], "mates": {},
                     "attended": missing.attendance(pid) if missing else []}
+        if missing:
+            out[pid]["mates"] = {p: names.get(p, str(p)) for p in missing.teammates(team) if p != pid}
         ahead = out[pid]["next"]
         out[pid]["pending"] = matchups.pending(con, team, ahead["date"]) if ahead else []
         if listed and missing and out[pid]["next"] and team in listed["teams"]:
