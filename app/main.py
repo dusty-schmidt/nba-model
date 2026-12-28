@@ -1,5 +1,6 @@
 """The service: one FastAPI app, a health check, each feature's routes, and the dashboard page."""
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
@@ -28,7 +29,16 @@ PAGE = Path(__file__).parent / "static" / "index.html"
 PICKS = PAGE.with_name("picks.html")
 ADMIN = PAGE.with_name("admin.html")
 
-app = FastAPI(title=settings.app_name)
+
+@asynccontextmanager
+async def lifespan(app):
+    if settings.data_dir.resolve() == settings.live_dir.resolve():  # inside its container it is /srv/data
+        raise RuntimeError(f"{settings.data_dir} is the live store. Copy it with `uv run python -m app.store data`, "
+                           "then start with DATA_DIR=data")
+    yield
+
+
+app = FastAPI(title=settings.app_name, lifespan=lifespan)
 app.include_router(players_router)
 app.include_router(picks_router)
 app.include_router(admin_router)

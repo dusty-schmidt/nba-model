@@ -1,7 +1,7 @@
 """admin: what only the admin page shows about lines and credits. It only reads the store: no credits, no
 requests to the odds feed, nothing changed. Everything else on that page comes from the other features' routes.
 """
-from app import store
+from app import jobs, store
 from app.bets import feed, watch
 from app.bets import service as bets
 from app.config import settings
@@ -59,6 +59,8 @@ def lines():
         "automatic": {"first": list(watch.STATS), "first_floor": settings.credits_floor + watch.KEEP_FOR_LAST,
                       "closing": settings.closing_lines, "closing_floor": settings.credits_floor,
                       "daily": settings.closing_daily},
+        "jobs": {name: jobs.state(name) for name in jobs.NAMES},
+        "unsaved": len(feed.held()),
         "unmatched": injuries.unmatched(con),
         "moved": {stat: bets.moved(con, stat) for stat in bets.STATS},
         "days": _days(found), "saves": found[:-RECENT - 1:-1]}
