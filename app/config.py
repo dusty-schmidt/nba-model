@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     closing_lines: str = "mixed"
     closing_daily: int = 12
     credits_floor: int = 60
+    # Save nine more books' lines on pulls that DraftKings alone would cost as much for (app/bets/feed.py).
+    more_books: bool = True
     # The Chromium the NBA.com pulls drive. Only some builds pass Akamai (see app/ingest/nba_official.py);
     # empty uses Playwright's own (`uv run --group ingest playwright install chromium`).
     chrome_path: str = ""
