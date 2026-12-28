@@ -178,3 +178,63 @@ def test_no_key_yet_and_an_unknown_stat(league, client, web, monkeypatch):
     monkeypatch.setattr(settings, "odds_api_key", "")
     assert client.post("/api/bets/refresh?stat=reb").status_code == 503
     assert client.get("/api/bets?stat=reb").json()["has_key"] is False
+
+
+def reasons(client, name="Luka Dončić"):
+    return next(b["reasons"] for b in bets(client)["bets"] if b["name"] == name)
+
+
+def seen(monkeypatch, con):
+    """Who played when is known, though no model is fitted."""
+    known = projections.absences.Absences(con)
+    monkeypatch.setattr(projections, "train", lambda con: {"models": {}, "with_out": {}, "missing": known, "spread": {}})
+
+
+def team_games(con, gid, *days, team=1, opponent=3):
+    for i, day in enumerate(days):
+        for tid in (team, opponent):
+            store.upsert_team_game(con, {"team_id": tid, "game_id": gid + i, "season": 2026, "game_date": day})
+    con.commit()
+
+
+def test_a_far_line_is_not_a_reason_by_itself(league, client, web):
+    player(league, 11, "Luka Dončić", "LAL", "BOS", minutes=(30,) * 30)
+    web.odds["e1"] = odds(("Luka Doncic", 11.5, -110, -110))
+    (bet,) = bets(client)["bets"]
+    assert "book" in " ".join(bet["notes"]) and bet["reasons"] == []  # the old dashboard still says it
+
+
+def test_short_history_and_changed_minutes_are_reasons(league, client, web):
+    player(league, 11, "Luka Dončić", "LAL", "BOS", minutes=(32,) * 12 + (18,) * 3)
+    web.odds["e1"] = odds(("Luka Doncic", 8.5, -110, -110))
+    assert reasons(client) == ["15 games of history", "18 minutes a game in the last 3, 32 in the 10 before"]
+
+
+@pytest.mark.parametrize("played, said", [
+    ("1111111111", None), ("1111111000", "missed the last 3 games"), ("1111111100", None),
+    ("1110001111", None), ("1111000111", "back for 3 games after missing 3 of the last 10"),
+    ("1110000001", "back for 1 game after missing 6 of the last 10")])
+def test_absences(played, said):
+    res = {"pending": [], "status": None, "unsure": [], "joined": None, "attended": [p == "1" for p in played],
+           "log": [{"mins": 30}] * 40, "team": "LAL"}
+    assert service._reasons(res) == ([said] if said else [])
+
+
+def test_who_is_unsure_and_games_missed_come_from_the_store(league, client, web, monkeypatch):
+    days = [f"2026-01-{d:02}" for d in range(2, 19)]
+    for pid in (11, 14, 15):
+        league.execute("delete from game_logs where espn_id=?", (pid,))
+    for pid, name, mins, days_in in ((11, "Luka Dončić", 30, days[:11] + days[15:]), (14, "Big Role", 28, days), (15, "Small Role", 16, days)):
+        store.upsert_player(league, pid, name)
+        for i, day in enumerate(days):
+            if day in days_in:
+                store.upsert_game(league, {"espn_id": pid, "game_id": 700 + i, "source": "official", "season": 2026, "game_date": day,
+                                           "home_away": "H", "opponent": "BOS", "minutes": float(mins), "pts": 20, "reb": 8, "ast": 5, "fg3m": 1})
+    team_games(league, 700, *days)
+    seen(monkeypatch, league)
+    monkeypatch.setattr(projections.injuries, "current", lambda con: {
+        "as_of": "2026-01-20T12:00:00Z", "source": "ESPN", "teams": {"LAL", "LAC"},
+        "status": {11: "Day-To-Day", 14: "Day-To-Day", 15: "Day-To-Day", 12: "Day-To-Day"}})
+    web.odds["e1"] = odds(("Luka Doncic", 8.5, -110, -110))
+    assert reasons(client) == ["day-to-day, counted as playing", "Big Role is day-to-day and counted as playing",
+                               "back for 2 games after missing 4 of the last 10", "13 games of history"]
