@@ -137,3 +137,22 @@ def test_otherwise_no_missing_line_is_told(full, client, word, names):
     lined(full, *names)
     data = client.get("/api/picks").json()
     assert data["rows"] and data["no_line"] == [] and not any(i["no_line"] for r in data["rows"] for i in r["ifs"])
+
+
+def test_the_picks_page_says_nothing_twice(two, client):
+    two.listed(mate="Day-To-Day")
+    two.at(10)
+    two.line(9.5)
+    told = "Austin Reaves is day-to-day and counted as playing"
+    (row,) = client.get("/api/picks").json()["rows"]
+    assert row["ifs"][0]["name"] == "Austin Reaves" and row["ifs_rest"] == []
+    assert told not in row["reasons"] and "15 games of history" in row["reasons"]
+    assert told in two.bet()["reasons"]  # the other pages have only that sentence
+
+
+def test_a_stat_whose_model_counts_no_teammates_keeps_the_sentence(night, client):
+    night.listed(mate="Day-To-Day")
+    night.at(10)
+    night.line()
+    (row,) = client.get("/api/picks").json()["rows"]
+    assert row["ifs"] == [] and "Austin Reaves is day-to-day and counted as playing" in row["reasons"]

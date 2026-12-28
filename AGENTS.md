@@ -116,7 +116,7 @@ or removing a feature touches one place.
   `ifs` on a row: teammates who may go either way (Day-To-Day, Questionable, Doubtful; 15+ minutes), at most two, each with
   the row's side as the same live model sees it if he plays (`in`) and if he sits (`out`), one at a time. `value` is `both`, `in`, `out` or null,
   for the row's own side; `other_side` in a way names the other side where that one has the value instead. `after` null means he had
-  the status by `by` at the latest, not since then. Threes have none: their model counts no teammates.
+  the status by `by` at the latest, not since then. Threes have none: their model counts no teammates. `ifs_rest` names the others in doubt.
   `no_line` (`app/bets/unlined.py`): such players without a DraftKings line while 4+ teammates have one. Neither changes a projection or a pick.
   It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`

@@ -77,6 +77,14 @@ def _notes(bet, book, res):
     return notes
 
 
+def _unsure(mates):
+    """The sentence about teammates who may sit, if there are any."""
+    if not mates:
+        return []
+    *some, last = mates
+    return [f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} day-to-day and counted as playing"]
+
+
 def _reasons(res):
     """What is known about this player that the projection does not count, or has seen little of: short
     facts, whatever the bet's value. The cutoffs are the ones research/gaps.md looked at."""
@@ -85,10 +93,7 @@ def _reasons(res):
         found.append(f"their {day} game is not counted yet")
     if injuries.is_unsure(res["status"]):
         found.append(f"{res['status'].lower()}, counted as playing")
-    if res["unsure"]:
-        *some, last = res["unsure"]
-        found.append(f"{', '.join(some) + ' and ' if some else ''}{last} {'are' if some else 'is'} "
-                     "day-to-day and counted as playing")
+    found += _unsure(res["unsure"])
     if attended.count(False) >= MISSED:
         since = attended[::-1].index(False)
         if since == 0:
@@ -140,7 +145,7 @@ def _news(history, bet, res, seen):
         bet["old"] = f"line saved at {_clock(seen)}, before {' and '.join(map(_change, old[:NAMED]))}{more}"
         said.append(bet["old"])
     said += [f"since the line was saved, {_change(c)}" for c in rest[:NAMED]]
-    bet["said"] = said  # /picks words these itself, from "news"
+    bet["facts"] = bet["reasons"]  # for /picks, which words the news itself
     bet["reasons"], bet["notes"] = said + bet["reasons"], said + bet["notes"]
 
 
@@ -175,6 +180,10 @@ def _either_way(history, bet, res, stat, prices):
                                                          (False, False): None}[plays["value"], out["value"]] if not bet["old"] else None})
     found.sort(key=lambda f: -abs(f["in"]["over"] - f["out"]["over"]))
     bet["ifs"], bet["ifs_more"] = found[:TOLD], max(0, len(found) - TOLD)
+    bet["ifs_rest"] = [f["name"] for f in found[TOLD:]]
+    # /picks shows those teammates both ways, so its facts leave them out.
+    whole, rest = _unsure(res["unsure"]), _unsure([n for n in res["unsure"] if n not in {f["name"] for f in found}])
+    bet["facts"] = [t for fact in bet["facts"] for t in (rest if [fact] == whole else [fact])]
 
 
 def _rate(stat, res, tip, line, over, under):

@@ -29,6 +29,8 @@ summary::-webkit-details-marker{display:none}
 #old{font-size:13px;color:var(--dim)}
 #old button{background:none;border:0;padding:10px 0;color:var(--dim);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .nums .old{color:var(--tx);font-style:italic}.old svg{width:12px;height:12px;margin-right:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:1.3}
+.hangs{grid-column:1/-1;font-size:13px;color:var(--tx)}.hangs svg{width:12px;height:12px;margin-right:5px;vertical-align:-1.5px;fill:none;stroke:currentColor;stroke-width:1.3}
+.ways{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:3px;color:var(--dim)}.ways b{color:var(--tx)}
 #key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:var(--dim)}
 #key>span,.moves .cue{display:flex;align-items:center;gap:6px}
 .hit{text-align:right;font-weight:700;line-height:1.2}
@@ -65,6 +67,7 @@ footer p+p{padding-top:6px}
   .nums{display:contents}
   .nums>span{text-align:right;font-size:15px}.nums .game{text-align:left;font-size:13px;color:var(--dim)}.nums i{display:none}
   .who{order:1}.nums>.game{order:2}.bet{order:3}.nums>.move,.nums>.move:empty{order:4;text-align:left;display:block;margin:0}.nums>span{order:5}.hit{order:6}.strip{order:7;width:120px;height:34px}
+  .hangs{order:8;grid-column:3/-1}
   summary:hover{background:var(--raise)}
 }
 .nums i{font-style:normal}
@@ -165,11 +168,32 @@ function changed(c){
   const w=(c.now||'').toLowerCase();
   return w==='out'?'ruled out':w==='suspension'?'suspended':OUT.includes(w)||!c.counts&&w?'listed as '+w:w?'back to '+w:'off the injury list'}
 function news(r){
-  const told=c=>/^(day-to-day|questionable)$/i.test(c.latest||'')&&r.reasons.some(t=>t.includes('counted as playing')&&(c.name===r.name?/^(day-to-day|questionable)/.test(t):t.includes(c.name)));
+  const told=c=>r.ifs.some(m=>m.name===c.name)||r.ifs_rest.includes(c.name)||/^(day-to-day|questionable)$/i.test(c.latest||'')&&r.reasons.some(t=>t.includes('counted as playing')&&(c.name===r.name?/^(day-to-day|questionable)/.test(t):t.includes(c.name)));
   const by=new Map();
   for(const c of r.news)if(c.counts||!told(c)){const k=changed(c)+' by '+time(c.by);by.set(k,[...(by.get(k)||[]),c.name])}
   if(!by.size)return '';
   return '<p>'+(r.old?'<b>':'')+'Line saved '+time(r.seen)+'. '+[...by].map(([k,n])=>esc((n.length>1?n.slice(0,-1).join(', ')+' and ':'')+n.at(-1)+' '+k)+'.').join(' ')+(r.old?'</b>':'')+'</p>'}
+
+// A teammate who may go either way: a mark on the row when the value hangs on it, and both ways in the opened line.
+const SPLIT='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h4l4-4M5 6l4 4M9 4.5V2H6.5M9 7.5V10H6.5"/></svg>';
+const list=(names,and)=>(names.length>1?names.slice(0,-1).join(', ')+and:'')+names.at(-1);
+const last=n=>n.replace(/ (Jr\.|Sr\.|I{2,3}|IV)$/,'').split(' ').slice(1).join(' ')||n;
+function hangs(r,s){
+  const some=s===r.side?r.ifs.filter(m=>m.value==='in'||m.value==='out'):[];if(!some.length)return '';
+  // Value as counted now stays only while each of them does as counted; otherwise any one of them can bring it.
+  const and=some[0].value===some[0].counted?' and ':' or ';
+  const say=[['in','play'],['out','sit']].map(([way,verb])=>{const n=some.filter(m=>m.value===way).map(m=>last(m.name));return n.length?list(n,and)+' '+verb+(n.length>1&&and===' and '?'':'s'):''}).filter(Boolean);
+  return '<div class="hangs">'+SPLIT+'Value only if '+esc(say.join(and))+'</div>'}
+function ways(r){
+  const pct=x=>Math.round(100*x)+'%',against=r.side==='over'?'under':'over';
+  const line=(say,w)=>'<span>'+say+'</span><span>Proj <b>'+w.proj.toFixed(1)+'</b></span><span>'+cap(r.side)+' <b>'+pct(w.chance)+'</b></span><span>'+(r.old?'':w.value?'Value <b>'+points(w.gap)+'</b>':w.other_side?cap(against)+' is the pick':points(w.gap)+', no pick')+'</span>';
+  const since=m=>r.news.some(c=>c.counts&&c.name===m.name)?'':m.after?' by '+time(m.by):' since at least '+time(m.by);
+  const same=m=>m.in.proj===m.out.proj&&pct(m.in.chance)===pct(m.out.chance)&&m.in.value===m.out.value&&m.in.other_side===m.out.other_side;
+  const none=new Map();
+  for(const n of D.no_line)if(n.event===r.event&&n.team===r.team&&n.pid!==r.pid){const t=time(n.as_of);none.set(t,[...(none.get(t)||[]),n.name])}
+  return r.ifs.map(m=>'<p><b>'+esc(m.name)+'</b>, '+esc(m.status.toLowerCase())+since(m)+', counted as '+(m.counted==='in'?'playing':'out')+'.'+(same(m)?' Same projection and chance either way.</p>':'</p><div class="ways">'+line('Plays',m.in)+line('Sits',m.out)+'</div>')).join('')
+    +(r.ifs_rest.length?'<p>Also uncertain: '+esc(list(r.ifs_rest,' and '))+'.</p>':'')
+    +[...none].map(([t,n])=>'<p>No DraftKings line for '+esc(list(n,' or '))+' as of '+t+'.</p>').join('')}
 
 function row([r,s]){
   const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|');
@@ -179,7 +203,7 @@ function row([r,s]){
     +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
     +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
     +strip(r,s)
-    +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Proj </i><b>'+r.proj.toFixed(1)+'</b></span>'+(r.old?'<span class="old">'+CLOCK+'Old line</span>':'<span><i>Value </i><b>'+points(p.gap)+'</b></span>'))+'<span class="move">'+moved(r,s,p)+'</span></div>'
+    +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Proj </i><b>'+r.proj.toFixed(1)+'</b></span>'+(r.old?'<span class="old">'+CLOCK+'Old line</span>':'<span><i>Value </i><b>'+points(p.gap)+'</b></span>'))+'<span class="move">'+moved(r,s,p)+'</span></div>'+hangs(r,s)
     +'</summary>'+more(r,s,p)+'</details>'}
 
 // What the opponent allows players like this one, beside their league average.
@@ -202,6 +226,7 @@ function more(r,s,p){
   return '<div class="more" style="--c:var(--'+s+')">'
     +news(r)
     +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
+    +ways(r)
     +moves(r,s,p)
     +versus(r)
     +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
