@@ -238,7 +238,7 @@ const COLS={
   avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
   per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
   lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
-    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')],
+    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(r.bet.value?'<b>':'<span class="dim">')+signed(100*v)+(r.bet.value?'</b>':'</span>')],
     ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
     ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
 const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
@@ -269,7 +269,7 @@ function drawTable(){
   const val=cols.find(c=>c[0]===by)[1],none=v=>v==null;
   rows=rows.map(r=>[val(r),r]).sort(([a,x],[b,y])=>none(a)-none(b)||(none(a)?0:(a<b?-1:a>b?1:0)*dir)||(lines?proj(y)-proj(x):0)||(flat(x.name)<flat(y.name)?-1:1)).map(x=>x[1]);
   $('#t-box thead').innerHTML='<tr>'+cols.map(([h])=>'<th'+(h===by?' aria-sort="'+(dir<0?'descending':'ascending')+'"':'')+'><button data-h="'+h+'">'+h+(h===by?(dir<0?' \u25bc':' \u25b2'):'')+'</button></th>').join('')+'</tr>';
-  $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.gap>=.03)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
+  $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.value)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
     +cols.slice(1).map(([,g,show])=>{const v=g(r);return '<td>'+(v==null?'<span class="dim">\u2013</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="dim">'+(T.season&&(T.night||!lines)?'No matches':'Loading')+'</td></tr>';
   $('#t-info').textContent=tableInfo(rows.length,few);
   $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');

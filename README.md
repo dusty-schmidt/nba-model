@@ -47,7 +47,10 @@ everything else.
   players have no type yet, so they get all players. The points and rebounds projections have a small opponent
   adjustment; assists and threes have none, because
   adding one did not reliably make them more accurate.
-- A pick is the same as on **Best bets**: value of 3 or more. Points and threes show up only after
+- **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
+  saved, it stops counting as a pick until a newer line is saved. It stays under **All lines** and says who changed and
+  between which two injury lists. If the change is undone, the line counts again. Picks already made are not touched.
+- A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 
 ## Admin
@@ -107,7 +110,7 @@ These are for information. The model has no tested edge on spreads or totals, an
 
 | On the card | Meaning |
 |---|---|
-| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it |
+| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it. A line older than a change in who plays doesn't count either, whatever its value |
 | model 57% | How often the model thinks this bet wins |
 | needs 52% | How often it must win to break even at that price |
 | projects 8.4 | The model's average for that game |
