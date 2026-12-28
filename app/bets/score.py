@@ -132,7 +132,7 @@ def _size(bet):
     return next(label for low, high, label in SIZES if low <= bet["gap"] < high)
 
 
-def _blended(mixed, bets, beside, tests, con):
+def _blended(mixed, bets, beside, tests, waiting, con):
     """The record of the picks by the blended chance, or None before the first."""
     if not mixed:
         return None
@@ -145,7 +145,7 @@ def _blended(mixed, bets, beside, tests, con):
     miss = [round(sum(t[k] for t in tests) / len(tests), 4) if tests else None for k in range(3)]
     return {"since": feed.game_date(con.execute("select min(commence) from prop_lines where event_id in "
                                                 "(select event_id from prop_blends)").fetchone()[0]),
-            "weight": blend.WEIGHT, "method": blend.METHOD, "value": blend.VALUE, **whole("blended picks", bets),
+            "weight": blend.WEIGHT, "method": blend.METHOD, "value": blend.VALUE, "waiting": waiting, **whole("blended picks", bets),
             "model_alone": whole("model's picks on the same lines", beside),
             "lines": {"n": len(tests), "blend_miss": miss[0], "model_miss": miss[1], "book_miss": miss[2]},
             "picks": sorted(bets, key=lambda b: (b["night"], b["gap"]), reverse=True)}
@@ -158,7 +158,7 @@ def card():
     bets, blind, waiting, left_out, misses = [], {"over": [], "under": []}, 0, 0, []
     mixed = {(event, stat, player): what for event, stat, player, *what in con.execute(
         "select event_id, stat, player, side, price, raw, book, chance, gap from prop_blends")}
-    blends, beside, tests = [], [], []
+    blends, beside, tests, unsettled = [], [], [], 0
     excluded, held = collections.Counter(), set(con.execute("select game_id, espn_id from held_players"))
     for event, seen, tip, home, away, stat, player, line, over, under, side, chance, gap, recorded, why in _lines(con):
         night = feed.game_date(tip)
@@ -170,6 +170,7 @@ def card():
         ids = people.get(names.plain(player), [])
         if game is None or any((game, pid) in held for pid in ids):  # not over, or his line is not in yet
             waiting += value
+            unsettled += (event, stat, player) in mixed and mixed[event, stat, player][-1] >= blend.VALUE
             continue
         played = con.execute(
             f"select {stat} from game_logs where source='official' and game_id=? "
@@ -226,7 +227,7 @@ def card():
                           for side in ("over", "under"))],
             "market": {**_bettor("model + market", market), "side": _split(market, "side", ("over", "under")),
                        "picks": len(bets), "no_later": no_later},
-            "blend": _blended(mixed, blends, beside, tests, con),
+            "blend": _blended(mixed, blends, beside, tests, unsettled, con),
             "left_out": left_out,
             "excluded": [{"night": night, "game": game, "why": why, "n": n}
                          for (night, game, why), n in sorted(excluded.items())],
