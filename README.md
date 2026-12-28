@@ -55,6 +55,8 @@ everything else.
   saved, it stops counting as a pick until a newer line is saved. It stays under **All lines**, marked **Old line**
   in place of its value, and sorts below every current value. Open it to see who changed: "Line saved 4:03 PM. Luka Dončić
   ruled out by 7:47 PM", which is when the app first saw it. **Model picks** says how many are hidden; tap that to see them. If the change is undone, the line counts again. Picks already made are not touched.
+- The data behind the page (`/api/picks`) also says, for each line, what it is worth if a teammate in doubt plays and if he
+  sits (`ifs`), and which players in doubt have no DraftKings line while their teammates do (`no_line`). The page doesn't show them yet.
 - A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 

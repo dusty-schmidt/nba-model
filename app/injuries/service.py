@@ -118,5 +118,10 @@ def is_out(word):
     return (word or "").lower() in OUT
 
 
+def is_open(word):
+    """Whether he may still go either way, whatever the projections count him as."""
+    return is_unsure(word) or (word or "").lower() == "doubtful"
+
+
 def is_unsure(word):
     return (word or "").lower() in UNSURE

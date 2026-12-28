@@ -24,6 +24,7 @@ MISSED, BACK = 3, 3  # of the last 10 games, and games since
 FRESH = timedelta(hours=1)  # a pick is only kept while its line is this new, never after the fact
 FEW_GAMES = 30
 NEW_TEAM = 20  # the averages a projection leans on still reach back to the old team
+TOLD = 2  # teammates who may go either way, shown with the bet
 NAMED = 2  # status changes told in words, the biggest first; all of them are in the bet's "news"
 
 log = logging.getLogger(__name__)
@@ -143,6 +144,39 @@ def _news(history, bet, res, seen):
     bet["reasons"], bet["notes"] = said + bet["reasons"], said + bet["notes"]
 
 
+def _either_way(history, bet, res, stat, prices):
+    """For the teammates who may still go either way, what the bet looks like if each plays and if he sits, with
+    everyone else as counted now: the ones that move it most, at most TOLD. The model counts no teammates for threes.
+    "value" says in which of the two the gap is enough; an old line has no value either way. "other_side" is the side
+    the bet is not on, where that one has the value instead."""
+    found, now = [], res["stats"][stat]
+    other_side = "under" if bet["side"] == "over" else "over"
+    for mate in res["open"]:
+        other = now.get("other", {}).get(mate["pid"])
+        if not other:
+            continue
+        ways = []
+        for x in (now, other):
+            chances = _chances({**res, "stats": {stat: x}}, stat, bet["line"])
+            if not chances:
+                break
+            gap = round(chances[bet["side"]] - break_even(prices[bet["side"]]), 3)
+            against = chances[other_side] - break_even(prices[other_side]) if prices[other_side] is not None else -1
+            ways.append({"other_side": other_side if round(against, 3) >= VALUE else None,
+                         "proj": round(x["proj"], 1), "over": round(chances["over"], 3), "chance": round(chances[bet["side"]], 3),
+                         "gap": gap, "value": gap >= VALUE})
+        if len(ways) < 2:
+            continue
+        sits = injuries.is_out(mate["word"])
+        plays, out = ways[::-1] if sits else ways
+        after, by = history.since(res["team"], res["next"]["date"], mate["pid"])
+        found.append({"pid": mate["pid"], "name": mate["name"], "status": mate["word"], "after": after, "by": by, "counted": "out" if sits else "in",
+                      "in": plays, "out": out, "value": {(True, True): "both", (True, False): "in", (False, True): "out",
+                                                         (False, False): None}[plays["value"], out["value"]] if not bet["old"] else None})
+    found.sort(key=lambda f: -abs(f["in"]["over"] - f["out"]["over"]))
+    bet["ifs"], bet["ifs_more"] = found[:TOLD], max(0, len(found) - TOLD)
+
+
 def _rate(stat, res, tip, line, over, under):
     chances = _chances(res, stat, line)
     prices = {side: price for side, price in (("over", over), ("under", under)) if price is not None}
@@ -237,6 +271,7 @@ def best(stat, night=None):
             opened = {"at": at, "line": was, "price": prices[bet["side"] == "under"]}
             bet.update(event=event, player=name, seen=seen, opened=opened if at < seen else None)
             _news(history, bet, res, seen)
+            _either_way(history, bet, res, stat, {"over": over, "under": under})
             out["bets"].append(bet)
         else:
             why = "listed as " + res["status"] if sits else \
