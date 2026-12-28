@@ -59,7 +59,7 @@ everything else.
   and the value if he plays and if he sits, and which of the two is counted now. The row says "Value only if Riley plays" when the
   value hangs on it. Threes show neither: their model counts no teammates. An opened line also names teammates in doubt who
   have no DraftKings line while at least four others on the team do.
-- A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
+- A pick is the same as on **Best bets**: value of 2 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 
 ## Admin
@@ -119,7 +119,7 @@ These are for information. The model has no tested edge on spreads or totals, an
 
 | On the card | Meaning |
 |---|---|
-| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it. A line older than a change in who plays doesn't count either, whatever its value |
+| value +5.0 | The chance shown minus the chance the price needs. The chance is the model's own mixed with DraftKings' (a quarter to three quarters), because the model alone is too sure of itself; the projection never uses a line. Under 2, ignore it. A line older than a change in who plays doesn't count either, whatever its value |
 | model 57% | How often the model thinks this bet wins |
 | needs 52% | How often it must win to break even at that price |
 | projects 8.4 | The model's average for that game |
@@ -144,7 +144,7 @@ picks to tell.
 
 ## Is it working? The scorecard
 
-On **Best bets**, the scorecard counts every value pick once its game is over, as if you had bet the same
+On **Best bets**, the scorecard counts every value pick (3 or more) by the model alone once its game is over, as if you had bet the same
 amount on each at the first line and price saved. It starts with the December 25, 2026 games.
 
 - **Won, against what it needed.** Needed is how many wins those prices take to break even. The number
@@ -196,7 +196,7 @@ sideways for more columns, and tap a player for his card.
 | **Per minute** | The same per 36 minutes, plus DK points per minute |
 | **Lines** | One night, for the stat you pick: DraftKings' line, the projection, the value, the side and price, and how often it won lately. Players without a line show only their projection |
 
-- A green **●** means the player has a rebounds, assists, points or threes line that night with value of 3
+- A green **●** means the player has a rebounds, assists, points or threes line that night with value of 2
   or more. Like Best bets, it means "look into this", not "bet this".
 - A yellow **⚠** beside a value means there is a warning. Tap the player to read it.
 - **All players** also lets you show only those playing a given night.
