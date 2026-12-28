@@ -154,7 +154,7 @@ all lines**.
 
 ### Betting blind
 
-Under the scorecard, two made-up bettors put $10 on every line saved: one always takes the over, one
+Under the scorecard, two made-up bettors put 1 unit (one bet of the same size) on every line saved: one always takes the over, one
 always the under. They show whether unders really do better, and whether the model adds anything. A third,
 **model + market**, bets only the model's value picks that DraftKings' line then moved toward.
 
@@ -163,7 +163,8 @@ always the under. They show whether unders really do better, and whether the mod
 - **W-L-ret** is won, lost and returned (sat out, or landed exactly on the line).
 - Compare **model's unders** with **every under**. If the model's don't win by more, it is only finding
   the lean toward unders, not better bets. The same goes for overs.
-- One of them beating the other is not a profit: look at the dollars, and at won against needed.
+- **Units** is each bettor's own profit or loss: +5.0 means up five bets. One bettor doing better than another is not a
+  profit, so the gap between them is never shown.
 - **model + market** waits for a clear move toward the pick: the number changed that way, or DraftKings' own
   chance of it (without its cut) rose 3 points or more. It bets at the line and price saved after the move, which
   are usually worse than the first ones, and keeps the bet if the line moves back. Only lines saved before the

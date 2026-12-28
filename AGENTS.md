@@ -111,6 +111,8 @@ or removing a feature touches one place.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
+- Betting results are shown in units (one flat bet), each bettor's own profit or loss, never the gap between two
+  bettors (owner, 2026-12-27: "up by $1,300" was a gap and read as a profit).
 - `app/static/admin.html`: the admin page (`/admin`), everything behind the picks, on the other features' own routes.
   `app/admin/` adds only `/api/admin/lines`: each night's cost, credits used (falls in the balance, never requests
   counted up), the automatic saves and line movement. It only reads.

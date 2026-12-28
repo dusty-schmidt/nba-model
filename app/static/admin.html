@@ -151,17 +151,18 @@ $('#menu').onclick=e=>{const a=e.target.closest('a');if(a&&a.getAttribute('href'
 
 /* Results */
 async function loadResults(){try{const [d,l]=await Promise.all([get('/api/bets/score'),get('/api/admin/lines')]);$('#r-out').innerHTML='<div class="cols"><div>'+scorecard(d)+'</div><div>'+blind(d)+movement(l.moved)+'</div></div>'}catch(e){failed('#r-out',e)}}
-const dollars=(u,c)=>'<span class="'+(c===false?'':tone(u))+'">'+(u<0?'\u2212':u>0?'+':'')+'$'+Math.abs(10*u).toFixed(0)+'</span>';
+// A bettor's own profit or loss. A unit is one bet of the same size.
+const units=u=>{const v=+u.toFixed(1);return '<b class="'+tone(v)+'">'+signed(v)+'</b>'},result=u=>{const v=+u.toFixed(1);return (v>0?'Profit':v<0?'Loss':'Even')+': '+units(u)+' units'};
 function scorecard(d){
   const t=d.total,gone=d.excluded.reduce((s,x)=>s+x.n,0),wait=d.waiting?many(d.waiting,'pick')+(d.waiting===1?' is':' are')+' waiting for the game to finish.':'';
   const out=gone?more(many(gone,'pick')+' left out',d.excluded.map(x=>'<p class="small">'+day(x.night)+', '+esc(x.game)+': '+x.n+', '+esc(x.why)+'.</p>').join('')+note('Betting blind leaves out the same lines.')):'';
   if(!t.n)return '<h2>Scorecard</h2><p>No value picks scored yet. '+wait+'</p>'+out;
   // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
   const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
-  const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),'<span class="'+tone(g.units)+'">'+signed(g.units)+'</span>']);
+  const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),units(g.units)]);
   const group=(title,gs,name)=>part(title,5)+gs.map(g=>row(name(g.label),g)).join('');
   return '<h2>Scorecard</h2><p class="dim small">The model\'s value picks, at the first line saved.</p>'
-    +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'. $10 on each would be '+(t.units<0?'down':'up')+' <b class="'+tone(t.units)+'">$'+Math.abs(10*t.units).toFixed(0)+'</b>.</p><p class="dim">'+say+' '+wait+'</p>'
+    +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'.</p><p>'+result(t.units)+', with 1 unit on each.</p><p class="dim">'+say+' '+wait+'</p>'
     +more('By market, side and value',table(['','Won','Needed','Model','Units'],row('All',t)+group('By market',d.groups.stat,l=>cap(LONG[l]))+group('By side',d.groups.side,l=>cap(LONG[l]))+group('By value',d.groups.size,l=>l))
       +(d.lines.n?note('Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.'):'')
       +note('Needed is how many wins the prices take to break even, Model is how many it expected. A unit is one bet of the same size.'+(d.returned?' '+many(d.returned,'pick')+(d.returned===1?' was':' were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.'))
@@ -169,12 +170,11 @@ function scorecard(d){
 // Made-up bettors: every over, every under, and the model's value picks that the line then moved toward.
 function blind(d){
   const by=Object.fromEntries(d.bettors.map(b=>[b.label,b])),over=by['every over'],under=by['every under'],mk=d.market;
-  const top='<h2>Betting blind</h2><p class="dim small">$10 on every over, on every under, or on the model\'s picks the market agreed with.</p>';
+  const top='<h2>Betting blind</h2><p class="dim small">1 unit on every over, on every under, on the model\'s picks, or on those the market agreed with. Each row is that bettor\'s own profit or loss.</p>';
   if(!over.bets)return top+'<p>Starts when the first games finish.</p>';
-  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),dollars(g.units)]);
-  const tab=rows=>table(['','W-L-ret','Won','Needed','$'],rows),gap=10*(under.units-over.units),three=['every over','every under',"model's picks"];
-  return top+'<p>'+(Math.abs(gap)<.5?'The two are level.':'Every '+(gap>0?'under':'over')+' is ahead by <b>$'+Math.abs(gap).toFixed(0)+'</b>.')+'</p>'
-    +tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
+  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),units(g.units)]);
+  const tab=rows=>table(['','W-L-ret','Won','Needed','Units'],rows),three=['every over','every under',"model's picks"];
+  return top+tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
     +more('By market',tab(over.stat.map(s=>part(cap(LONG[s.label]),5)+three.map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join('')))
     +more('Model + market',(mk.bets?tab(row('all',mk)+part('By market',5)+mk.stat.map(g=>row(LONG[g.label],g)).join('')+part('By side',5)+mk.side.map(g=>row(LONG[g.label],g)).join('')):'')
       +note('Bets only the model\'s value picks whose line then clearly moved toward the pick before the game: the number changed, or DraftKings\' own chance rose 3 points or more. It bets at the line and price after that move, not the first ones. '+mk.no_later+' of '+mk.picks+' value picks had no later line saved, so they could never qualify. Most are points and threes, which need another update before the games.'))
