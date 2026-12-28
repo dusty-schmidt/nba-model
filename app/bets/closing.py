@@ -69,8 +69,9 @@ def _chosen(con, game):
 
 
 def _charged(con, tried_at, before, left):
-    """Whether credits have gone since a failed try that no save accounts for: it was paid for."""
-    known = con.execute("select coalesce(sum(games), 0) from prop_fetches where fetched_at >= ?",
+    """Whether credits have gone since a failed try that no save accounts for: it was paid for. A save in the same
+    second may be from before the try, so it is not counted: better no second try than paying twice."""
+    known = con.execute("select coalesce(sum(games), 0) from prop_fetches where fetched_at > ?",
                         (tried_at,)).fetchone()[0]
     return before - left > known
 

@@ -209,3 +209,24 @@ def test_the_watcher_leaves_the_last_copy_to_the_closing_save(league, slate, mon
     monkeypatch.setattr(settings, "closing_lines", "off")
     watch.run(league)
     assert len(paid(slate)) == 2
+
+
+def test_a_save_in_the_same_second_does_not_hide_another_games_charge(league, near, monkeypatch):  # noqa: F811
+    """Two games due together: the first is saved, the second is charged but its answer is lost."""
+    first, second = near.events[0], {**near.events[0], "id": "e3"}
+    near.events = [first, second]
+    balance, asked, real = [492], [], feed._get
+
+    def get(path, **params):
+        if not path.endswith("/odds"):
+            return real(path, **params)[0], str(balance[0])
+        asked.append(path.split("/")[2])
+        balance[0] -= 4
+        if asked == ["e2", "e3"]:
+            raise feed.FeedError("The Odds API could not be reached")
+        return lines(*NAMES), str(balance[0])
+    monkeypatch.setattr(feed, "_get", get)
+    run(league)
+    at(monkeypatch, TIP - timedelta(minutes=4))
+    run(league)
+    assert asked == ["e2", "e3"]
