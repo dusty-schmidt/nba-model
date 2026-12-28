@@ -88,8 +88,8 @@ def _night(con, stat, night, abbrev, people):
             # Why a line with enough of a gap is no pick, if it is older than a status change; and every change since.
             "old": bet["old"] if bet else None, "news": bet["news"] if bet else [],
             # Teammates who may go either way: this side if each plays ("in") and if he sits ("out").
-            "ifs": bet["ifs"] if bet else [], "ifs_more": bet["ifs_more"] if bet else 0,
-            "reasons": [t for t in bet["reasons"] if t not in bet["said"]] if bet else [], "out": bet["out"] if bet else [],
+            "ifs": bet["ifs"] if bet else [], "ifs_more": bet["ifs_more"] if bet else 0, "ifs_rest": bet["ifs_rest"] if bet else [],
+            "reasons": bet["facts"] if bet else [], "out": bet["out"] if bet else [],
             # When the first copy was saved, if it is not this one; and the pick made on it, if it was the other side.
             "first": first and first["at"],
             "switched": dict(zip(("side", "line"), picked)) if bet and picked and picked[0] != bet["side"] else None,
