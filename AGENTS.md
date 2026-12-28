@@ -97,8 +97,8 @@ or removing a feature touches one place.
 - `app/injuries/`: the NBA's official report (`official.py`) for each team that has filed for today's game, ESPN's
   list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched
   when a card needs it and by the daily pull; every copy is kept in `injury_lists`. With neither, projections ignore
-  absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together, only on
-  game days from 8 hours before the first start to the last, and not again that day after a refusal
+  absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together: on
+  game days from 8 hours before the first start to the last, otherwise only when ESPN fails, and not again that day after a refusal
   (`injury_requests` has every answer): don't loosen this, and don't retry around it.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each

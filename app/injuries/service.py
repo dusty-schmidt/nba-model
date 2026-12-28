@@ -17,12 +17,12 @@ from app.injuries import official
 URL = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
 AGAIN_AFTER = timedelta(minutes=10)
 STALE_AFTER = timedelta(hours=2)
-REPORT_STALE_AFTER = timedelta(hours=1)
+LEADS_FOR = timedelta(hours=1)
 ESPN, LEAGUE = "ESPN", "NBA.com"
 OUT = {"out", "doubtful", "suspension"}
 UNSURE = {"day-to-day", "questionable"}  # counted as playing
 
-FILED = "team covered"  # a row for each team the list speaks for, injured players or not
+FILED = "team covered"  # a row for each team the list speaks for; for the NBA's, `player` is the date of its game
 
 log = logging.getLogger(__name__)
 _lock = threading.Lock()
@@ -46,13 +46,13 @@ def _espn(con):
     abbrev = names.teams(con)
     rows = [(abbrev[team["displayName"].split()[-1]], i["athlete"]["displayName"], i["status"])
             for team in _get()["injuries"] for i in team["injuries"]]
-    return rows, set(abbrev.values())  # it covers every team, playing or not
+    return rows, dict.fromkeys(abbrev.values(), "")  # it covers every team, playing or not
 
 
 def _keep(con, fetched, source, rows, teams):
     con.executemany("insert into injury_lists (fetched_at, source, team, player, status) values (?,?,?,?,?)",
                     [(fetched, source, *row) for row in rows]
-                    + [(fetched, source, team, "", FILED) for team in sorted(teams)])
+                    + [(fetched, source, team, day, FILED) for team, day in sorted(teams.items())])
     con.commit()
 
 
@@ -67,9 +67,9 @@ def _fetch_espn(con):
     _keep(con, _stamp(now()), ESPN, rows, teams)
 
 
-def _fetch_league(con):
-    """Keep the league's newest report, if it is time to ask for it: only what it says of today's games."""
-    got = official.newest(con, now())
+def _fetch_league(con, backup=False):
+    """Keep the league's newest report, if it is time to ask for it."""
+    got = official.newest(con, now(), backup)
     if not got:
         return
     asked, text = got
@@ -78,9 +78,7 @@ def _fetch_league(con):
     except Exception as error:
         log.warning("the NBA's report could not be read: %r", error)
         return
-    today = now().astimezone(official.EASTERN).date().isoformat()
-    teams = {team for team, day in filed.items() if day == today}
-    _keep(con, asked, LEAGUE, [row for row in rows if row[0] in teams], teams)
+    _keep(con, asked, LEAGUE, [row for row in rows if row[0] in filed], filed)
 
 
 def _newest_espn(con):
@@ -93,17 +91,21 @@ def _newest_league(con):
 
 
 def fetch(con):
-    """Store both lists as they are now, the league's if it is time to ask. OSError if ESPN gives none."""
+    """Store both lists as they are now, the league's if it is time to ask or ESPN gives none (then OSError)."""
+    try:
+        _fetch_espn(con)
+    except OSError:
+        _fetch_league(con, backup=True)
+        raise
     _fetch_league(con)
-    _fetch_espn(con)
 
 
 def _list(con, people, source, fetched):
-    status, teams = {}, set()
+    status, teams = {}, {}
     for team, name, word in con.execute(
             "select team, player, status from injury_lists where fetched_at=? and source=?", (fetched, source)):
         if word == FILED:
-            teams.add(team)
+            teams[team] = name
             continue
         ids = people.get(names.plain(name), [])
         if len(ids) == 1:  # two players of one name: say nothing rather than pick the wrong one
@@ -112,9 +114,8 @@ def _list(con, people, source, fetched):
 
 
 def current(con):
-    """Both lists while fresh, for about(): {source: {"as_of", "teams" it covers, "status", ...}}."""
+    """Both lists while fresh, for about(): {source: {"as_of", "teams" it covers, "status"}}."""
     with _lock:
-        _fetch_league(con)
         last = _newest_espn(con)
         old = not last or last < _stamp(now() - AGAIN_AFTER)
         if old and now() - _failed.get("at", now() - AGAIN_AFTER) > timedelta(minutes=1):
@@ -123,28 +124,37 @@ def current(con):
                 last = _newest_espn(con)
             except OSError:
                 _failed["at"] = now()
+        _fetch_league(con, backup=not last or last < _stamp(now() - AGAIN_AFTER))
     people, found = names.players(con), {}
     if last and last >= _stamp(now() - STALE_AFTER):
         found[ESPN] = {"as_of": last, **_list(con, people, ESPN, last)}
     report = _newest_league(con)
-    if report and report[1] >= _stamp(now() - REPORT_STALE_AFTER):
-        day = datetime.fromisoformat(report[1]).astimezone(official.EASTERN).date().isoformat()
-        found[LEAGUE] = {"as_of": report[1], "day": day, **_list(con, people, LEAGUE, report[0])}
+    if report and report[1] >= _stamp(now() - STALE_AFTER):
+        found[LEAGUE] = {"as_of": report[1], **_list(con, people, LEAGUE, report[0])}
     return found
 
 
 def about(listed, team, day):
-    """What is known for a team's game that day: {"source", "as_of", "status": {player id: word}}, or None. The
-    league's report leads once the team has filed for it: its word replaces ESPN's, and "available" clears it.
-    A player only ESPN lists keeps ESPN's word. ESPN alone speaks for every other team and day."""
+    """What is known for a team's game that day: {"source" that leads, "as_of", "status": {player id: word}}, or None.
+    The league's report leads for today's game once the team has filed, and for any day when ESPN has no list. Once it
+    is over LEADS_FOR old, a newer ESPN list leads instead. Where both list a player the leader's word counts; a player
+    only one of them lists keeps its word, and "available" on the leader's clears him. Untested: see HANDOVER.md."""
     espn, league = listed.get(ESPN), listed.get(LEAGUE)
-    status = {p: word for p, (_, word) in espn["status"].items()} if espn else {}
-    if league and league["day"] == day and team in league["teams"]:
-        for p, (_, word) in league["status"].items():
-            status[p] = word
-        return {"source": LEAGUE, "as_of": league["as_of"],
-                "status": {p: word for p, word in status.items() if word != "Available"}}
-    return {"source": ESPN, "as_of": espn["as_of"], "status": status} if espn else None
+    if league and league["teams"].get(team) != day:
+        league = None
+    if league and espn and day != now().astimezone(official.EASTERN).date().isoformat():
+        league = None
+    if not (espn or league):
+        return None
+    order = [(LEAGUE, league), (ESPN, espn)]
+    if league and espn and league["as_of"] < min(espn["as_of"], _stamp(now() - LEADS_FOR)):
+        order.reverse()
+    order = [(source, given) for source, given in order if given]
+    status = {}
+    for _, given in reversed(order):
+        status.update({p: word for p, (_, word) in given["status"].items()})
+    return {"source": order[0][0], "as_of": order[0][1]["as_of"],
+            "status": {p: word for p, word in status.items() if word != "Available"}}
 
 
 def unmatched(con):

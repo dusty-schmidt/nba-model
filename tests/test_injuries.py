@@ -234,14 +234,51 @@ def test_a_scratch_only_espn_has_heard_of_counts_at_once(league, team, monkeypat
     assert boston(team)["status"][BENCH] == "Out" and len(league.asked) == 1
 
 
-def test_an_old_report_gives_way_to_espn(league, team, monkeypatch):
+def test_an_hour_old_report_gives_way_to_newer_espn_player_by_player(league, team, monkeypatch):
     monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
     assert boston(team)["status"][STAR] == "Out"
     league.code = 500
     at(monkeypatch, minutes=44)
     assert boston(team)["source"] == "NBA.com"
-    at(monkeypatch, minutes=46)
-    assert boston(team) == {"source": "ESPN", "as_of": "2026-01-20T22:44:00Z", "status": {STAR: "Day-To-Day"}}
+    at(monkeypatch, minutes=46)  # ESPN's word where it has one, the report's for whom only it lists
+    assert boston(team) == {"source": "ESPN", "as_of": "2026-01-20T22:44:00Z",
+                            "status": {STAR: "Day-To-Day", MATE: "Questionable"}}
+
+
+def test_an_hour_old_report_still_leads_an_older_espn_list(league, team, monkeypatch):
+    monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
+    at(monkeypatch, minutes=-10)
+    injuries.fetch(team)  # ESPN's list of 4:50, the report of 4:45
+    monkeypatch.undo()
+    monkeypatch.setattr(injuries, "_get", lambda: 1 / 0)
+    monkeypatch.setattr(injuries.official, "_get", lambda url: league.text)
+    monkeypatch.setattr(injuries.official, "text_of", lambda pdf: pdf)
+    at(monkeypatch, minutes=15)
+    assert injuries.current(team)["NBA.com"]["as_of"] == "2026-01-20T22:00:00Z"
+    monkeypatch.setattr(injuries.official, "_get", lambda url: 1 / 0)
+    at(monkeypatch, minutes=75)
+    assert boston(team)["source"] == "NBA.com" and boston(team)["status"][STAR] == "Out"
+
+
+@pytest.mark.parametrize("game", ["2026-01-20", "2026-01-21"])
+def test_the_report_is_the_backup_at_any_hour(league, team, monkeypatch, game):
+    """Before the hours when it is asked anyway, and on a day without games: a report on the next day's."""
+    league.text = REPORT.replace("01/20/2026", game[5:7] + "/" + game[8:] + "/2026").replace("01/21/2026 08:00", "01/22/2026 08:00")
+    if game == "2026-01-21":
+        team.execute("delete from game_lines")
+    at(monkeypatch, hours=-7)
+    assert boston(team, game)["source"] == "NBA.com" and boston(team, game)["status"][STAR] == "Out"
+    injuries._failed.clear()
+    at(monkeypatch, hours=-7, minutes=14)
+    assert boston(team, game)["source"] == "NBA.com" and len(league.asked) == 1
+
+
+def test_a_refusal_also_ends_the_backup_for_the_day(league, team, monkeypatch):
+    league.code = 403
+    at(monkeypatch, hours=-7)
+    assert boston(team) is None
+    at(monkeypatch, hours=-1)
+    assert boston(team) is None and len(league.asked) == 1
 
 
 def test_the_report_speaks_only_of_todays_game(league, team, monkeypatch):

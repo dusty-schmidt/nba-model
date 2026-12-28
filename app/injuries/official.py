@@ -40,22 +40,25 @@ def _stamp(moment):
     return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _wanted(con, now):
-    """The report to ask for, or None: only on a game day, from HOURS_BEFORE the first start to the last one."""
-    east = now.astimezone(EASTERN)
-    first, last = con.execute("select min(tip), max(tip) from game_lines where night=?", (east.date().isoformat(),)).fetchone()
-    if not first or not datetime.fromisoformat(first) - HOURS_BEFORE <= now <= datetime.fromisoformat(last):
-        return None
-    east -= SETTLE
+def _before_games(con, now):
+    """Whether it is a game day, between HOURS_BEFORE the first start and the last one."""
+    first, last = con.execute("select min(tip), max(tip) from game_lines where night=?",
+                              (now.astimezone(EASTERN).date().isoformat(),)).fetchone()
+    return bool(first) and datetime.fromisoformat(first) - HOURS_BEFORE <= now <= datetime.fromisoformat(last)
+
+
+def _out_by(now):
+    east = now.astimezone(EASTERN) - SETTLE
     return east.replace(minute=east.minute // 15 * 15, second=0, microsecond=0)
 
 
-def newest(con, now):
-    """Ask for the newest report, if one is wanted: (when asked, its text), or None. One request at most every
-    AGAIN_AFTER, counting every process's, and none for the rest of the day once the host has refused."""
-    at = _wanted(con, now)
-    if not at:
+def newest(con, now, backup=False):
+    """Ask for the newest report: (when asked, its text), or None. Only in the hours before games, or at any time as
+    the backup for ESPN. One request at most every AGAIN_AFTER, counting every process's, and none for the rest
+    of the day once the host has refused, backup or not."""
+    if not (backup or _before_games(con, now)):
         return None
+    at = _out_by(now)
     asked, midnight = _stamp(now), _stamp(now.astimezone(EASTERN).replace(hour=0, minute=0, second=0))
     mine = con.execute(
         "insert into injury_requests (asked_at, report) select ?, ? where not exists (select 1 from injury_requests "
