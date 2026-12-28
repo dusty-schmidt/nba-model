@@ -1,7 +1,7 @@
 """A pick with a teammate who may go either way: what it is worth if he plays and if he sits."""
 import pytest
 
-from app.bets import service
+from app.bets import feed, service
 from app.projections import absences
 from app.projections import service as projections
 from tests.test_bets import league, player, quiet, web  # noqa: F401
@@ -156,3 +156,19 @@ def test_a_stat_whose_model_counts_no_teammates_keeps_the_sentence(night, client
     night.line()
     (row,) = client.get("/api/picks").json()["rows"]
     assert row["ifs"] == [] and "Austin Reaves is day-to-day and counted as playing" in row["reasons"]
+
+
+def test_a_regular_only_the_leagues_report_doubts_is_told_with_its_word(full, client):
+    """Both lists count here as they do in the projections: ESPN has nothing on him, and the team has filed."""
+    full.listed()
+    full.at(10)
+    now = feed.stamp(full.clock)
+    full.con.executemany("insert into injury_reports (fetched_at, team, player, status) values (?,'LAL',?,?)",
+                        [(now, "Austin Reaves", "Questionable"), (now, "2026-01-20", "team covered")])
+    full.con.execute("insert into injury_requests values (?,?,200)", (now, now))
+    lined(full, *MATES)
+    (told,) = client.get("/api/picks").json()["no_line"]
+    assert (told["name"], told["status"]) == ("Austin Reaves", "Questionable")
+    (one,) = full.bet()["ifs"]
+    assert (one["status"], one["counted"]) == ("Questionable", "in")
+    assert not any("counted as playing" in fact for fact in full.bet()["facts"])  # shown both ways instead

@@ -266,7 +266,6 @@ def project_many(con, pids, stats=STATS, on=None):
     per = _load(con)
     names = dict(con.execute("select espn_id, name from players"))
     listed = injuries.current(con)
-    status = listed["status"] if listed else {}
     missing = c["missing"]
     out = {}
     for pid in pids:
@@ -277,20 +276,23 @@ def project_many(con, pids, stats=STATS, on=None):
         out[pid] = {"pid": pid, "name": names.get(pid, str(pid)), "arch": history[-1]["arch"],
                     "games": len(history), "log": history, "team": team,
                     "next": matchups.next_game(con, team, on) if team else None, "stats": {},
-                    "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
+                    "injuries_as_of": None, "injuries_from": None, "status": None,
                     "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [], "mates": {}, "open": [],
                     "attended": missing.attendance(pid) if missing else []}
         if missing:
             out[pid]["mates"] = {p: names.get(p, str(p)) for p in missing.teammates(team) if p != pid}
         ahead = out[pid]["next"]
         out[pid]["pending"] = matchups.pending(con, team, ahead["date"]) if ahead else []
-        if listed and missing and out[pid]["next"] and team in listed["teams"]:
-            out[pid].update(injuries_as_of=listed["as_of"], injuries_from=listed["source"])
+        known = injuries.about(listed, team, ahead and ahead["date"])
+        status = known["status"] if known else {}
+        out[pid]["status"] = status.get(pid)
+        if known and missing and ahead:
+            out[pid].update(injuries_as_of=known["as_of"], injuries_from=known["source"])
             out[pid]["out"] = [
                 {"pid": p, "name": names.get(p, str(p)), "mins": round(mins)}
                 for p, mins in missing.regulars_out(
                     team, {p for p, word in status.items() if injuries.is_out(word)}) if p != pid]
-            out[pid]["unsure"] = [names.get(p, str(p)) for p in missing.regulars_among(
+            out[pid]["unsure"] = [(names.get(p, str(p)), status[p].lower()) for p in missing.regulars_among(
                 team, {p for p, word in status.items() if injuries.is_unsure(word)}, BIG_ROLE) if p != pid]
             out[pid]["open"] = [{"pid": p, "name": names.get(p, str(p)), "word": status[p]} for p in missing.regulars_among(
                 team, {p for p, word in status.items() if injuries.is_open(word)}, absences.REGULAR) if p != pid]

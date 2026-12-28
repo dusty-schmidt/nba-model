@@ -230,7 +230,7 @@ feed.
 | Every 10 minutes | Saves each game's spread and total from ESPN if they changed, for the next two days |
 | Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
 | 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
-| When you open a card | Gets the injury list if the last is over 10 minutes old: ESPN, or the NBA's own report if ESPN fails |
+| When you open a card | Gets ESPN's injury list if the last is over 10 minutes old. In the 8 hours before the first game and until the last one starts, also the NBA's own report, at most every 15 minutes: it comes first for each team that has filed. At other times that report is the backup if ESPN fails |
 | Every 5 minutes | Puts new code live if its tests pass |
 
 ## Credits
@@ -241,6 +241,10 @@ about 4 per game (rebounds and assists when they go up, and again as closing lin
 tapped for points and threes. That is about 30 on a 7-game night, so they can't cover every night of a month.
 First lines stop at 110 credits and closing lines at 60, so there are some left for you. **Update all lines** uses up to 4 per game, so 28 on a 7-game night; with fewer left than it
 needs it spends nothing and says so. A second tap within a minute is free, and does nothing.
+
+**Other books.** Closing saves, and a later **Update all lines** on a night whose four stats are already saved, also keep
+the lines of nine more books, at no extra credits. First lines are DraftKings only. The page doesn't show the other
+books yet, and picks and results still use DraftKings alone.
 
 **Closing lines** are saved once a game, 5 to 7 minutes before it really starts. The start comes from the odds
 feed, which follows delays: games usually begin 10 to 19 minutes after the time on the schedule. If you tapped
@@ -270,7 +274,7 @@ Run these on mothership.
 | A finished game is missing | It should be in within about 10 minutes. To look now: `~/lab/services/nba-model/results`. A player's very first NBA game waits for the next morning. If ESPN hasn't filled in someone's minutes, the rest of the game goes in and his picks wait, instead of counting as sat out |
 | Game lines say ESPN did not answer | It tries again within 10 minutes. If it lasts for days, ESPN may have changed its page: ask for a fix |
 | No lines for a night | DraftKings may not have posted them. To look now: `~/lab/services/nba-model/watch` |
-| "No current injury list" | Both sources failed. It tries again when you reopen the card; until then absences are not counted |
+| "No current injury list" | Neither source has a list for that team. It tries again when you reopen the card; until then absences are not counted |
 | "credits are used up" | Wait for the monthly reset |
 | "did not accept the key" | Save it again: `lab secrets add odds-api.env ODDS_API_KEY`. It is picked up within 5 minutes |
 

@@ -82,8 +82,10 @@ def test_a_pick_made_before_the_blend_stays_and_gets_none(league, client, web): 
 
 def test_its_record_is_its_own_and_the_old_one_goes_on(league, client, web):  # noqa: F811
     picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 8.5, -110, -110))
+    assert (score.card()["blend"]["waiting"], score.card()["blend"]["bets"]) == (1, 0)  # Jones has too little value to be a pick
     finish(league, luka=7, jones=12)
     card = score.card()
+    assert card["blend"]["waiting"] == 0
     raw = {p: g for p, g in league.execute("select player, gap from prop_picks")}
     mixed = {p: g for p, g in league.execute("select player, gap from prop_blends")}
     assert card["total"]["n"] == sum(g >= service.RAW_VALUE for g in raw.values())

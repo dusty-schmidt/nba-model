@@ -227,6 +227,11 @@ function drawJobs(){
   return '<h2>Timers</h2>'+(L.unsaved?'<p class="warn">Lines of '+many(L.unsaved,'game')+' are paid for but not stored yet. The next run tries again, at no cost.</p>':'')
     +table(['Timer','Now'],rows.join(''))
     +(bad.length?more(many(bad.length,'failure')+' in two days',bad.slice(0,20).map(([t,n,w])=>'<p><b>'+n+', '+when(t)+'.</b> '+esc(w)+'</p>').join('')):'')}
+function drawInjuries(){
+  const e=L.injuries.espn,g=L.injuries.league;
+  return '<h2>Injury lists</h2><p><b>The NBA\u2019s report.</b> Used first, for each team that has filed for today\u2019s game. '
+    +(!g?'Not asked for yet':g.code===200?'Last read '+when(g.asked)+', the report of '+at(g.report):[401,403,429].includes(g.code)?'<span class="warn">Refused '+when(g.asked)+' (answer '+g.code+'), so not asked again that day</span>':'<span class="warn">Did not come '+when(g.asked)+(g.code?' (answer '+g.code+')':'')+'</span>')+'.</p>'
+    +'<p><b>ESPN.</b> Used for every other team. '+(e?'Last read '+when(e):'Not read yet')+'.</p>'}
 function drawLines(){
   const a=L.automatic,l=L.last,left=L.nights[0].credits_left,list=s=>s.map(x=>STAT[x]).join(' and '),last=s=>s?'Last saved '+when(s.at)+'.':'None saved yet.';
   $('#l-top').innerHTML='<b class="big" style="color:var(--tx)">'+(left===null?'Credits left: not known yet this month':many(left,'credit')+' left')+'</b><br>They start again on the 1st. Your last update: '+(l.yours?when(l.yours.at):'none yet')+'. The odds feed was last asked '+(L.asked?when(L.asked):'never')+'.';
@@ -238,6 +243,7 @@ function drawLines(){
     +note('An update of yours can go below both limits, and then the automatic saves stop.')+drawJobs()
     +'<h2>Where the credits went</h2>'+(L.days.length?table(['Day','You','First','Closing','Left'],L.days.map(d=>cells([day(d.day),n(d.yours),n(d.first),n(d.closing),d.left===null?'\u2013':d.left])).join('')):'<p>Nothing spent yet.</p>')
     +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')
+    +drawInjuries()
     +(L.unmatched.length?'<h2>Injured players not recognised</h2><p class="warn">These names on the injury list match no player, or more than one, so they count as playing: '+esc(L.unmatched.map(u=>u.name+' ('+u.team+', '+u.status+')').join(', '))+'.</p>':'')}
 
 /* Games */
