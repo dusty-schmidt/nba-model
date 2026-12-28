@@ -2,6 +2,12 @@
 
 Listing games is free; each game's lines for one stat cost one credit, once there are any. Every fetch is kept in
 prop_lines, so the model can later be scored against real lines.
+
+Up to 10 books cost the same as one (the guide above, under regions and bookmakers), so a pull that is paid for
+anyway also saves other books' lines, in prop_books. Nothing on the pages, no pick and no score reads those yet.
+A stat is charged once ANY book asked for has it, so the others are asked for only when DraftKings already had
+every stat of that pull: never by the watcher's free looks for first lines. prop_book_pulls keeps what each such
+pull was charged. One charged more than a credit a stat turns them off by itself.
 """
 import http.client
 import json
@@ -18,6 +24,9 @@ from app.config import settings
 BASE = "https://api.the-odds-api.com/v4/sports/basketball_nba"
 MARKETS = {"pts": "player_points", "reb": "player_rebounds", "ast": "player_assists",
            "fg3m": "player_threes"}
+BOOK = "draftkings"
+# Nine more, all on the free plan. More than 10 in all would cost double.
+OTHERS = ("fanduel", "betmgm", "betrivers", "espnbet", "hardrockbet", "bovada", "betonlineag", "betparx", "pinnacle")
 AGAIN_AFTER = timedelta(minutes=1)  # the source updates once a minute; also absorbs double taps
 
 _lock = threading.Lock()
@@ -26,6 +35,10 @@ _done = {}  # night -> when its lines were last fetched
 
 class FeedError(Exception):
     """The lines could not be fetched. The message is for the page and never holds the key."""
+
+
+class Refused(FeedError):
+    """The Odds API would not take the request as it was asked. Nothing is charged."""
 
 
 def now():
@@ -42,10 +55,13 @@ def game_date(commence):
     return tip.astimezone(ZoneInfo("America/New_York")).date().isoformat()
 
 
-def _get(path, **params):
+def _get(path, bill=None, **params):
+    """(the answer, credits left). What the request cost is put in `bill`, if given."""
     query = urllib.parse.urlencode({"apiKey": settings.odds_api_key, **params})
     try:
         with urllib.request.urlopen(f"{BASE}{path}?{query}", timeout=20) as reply:
+            if bill is not None:
+                bill["charged"] = _credits(reply.headers.get("x-requests-last"))
             return json.load(reply), reply.headers.get("x-requests-remaining")
     except urllib.error.HTTPError as error:
         body = error.read().decode(errors="replace")
@@ -55,6 +71,8 @@ def _get(path, **params):
             why = "The Odds API did not accept the key"
         else:
             why = f"The Odds API answered {error.code}"
+            if error.code in (400, 422):
+                raise Refused(why) from None
         raise FeedError(why) from None
     except (OSError, ValueError, http.client.HTTPException):
         raise FeedError("The Odds API could not be reached") from None
@@ -95,7 +113,7 @@ def held():
 
 def _hold(paid):
     """Keep paid lines in a file until the store has them."""
-    path = settings.data_dir / "unsaved" / f"{paid['fetched'].replace(':', '')}-{paid['event']}-{paid['stats'][0]}.json"
+    path = settings.data_dir / "unsaved" / f"{paid['fetched'].replace(':', '')}-{paid['event']}-{(paid['stats'] or ['books'])[0]}.json"
     path.parent.mkdir(exist_ok=True)
     part = path.with_suffix(".part")
     part.write_text(json.dumps(paid))
@@ -106,10 +124,13 @@ def _hold(paid):
 def _store(con, path):
     """Put one held file's lines into the store, all or nothing and only once, then drop the file."""
     paid = json.loads(path.read_text())
-    event, fetched, stats = paid["event"], paid["fetched"], paid["stats"]
+    event, fetched, stats, books = paid["event"], paid["fetched"], paid["stats"], paid.get("books")
     with con:
         con.execute("begin immediate")
-        if not con.execute("select 1 from prop_lines where event_id=? and fetched_at=? and stat=?",
+        if books and con.execute("insert or ignore into prop_book_pulls values (?,?,?,?)",
+                                 (event, fetched, books["asked"], books["charged"])).rowcount:
+            con.executemany("insert into prop_books values (?,?,?,?,?,?,?,?,?)", books["lines"])
+        if stats and not con.execute("select 1 from prop_lines where event_id=? and fetched_at=? and stat=?",
                            (event, fetched, stats[0])).fetchone():
             con.executemany("insert into prop_lines values (?,?,?,?,?,?,?,?,?,?)", paid["lines"])
             if paid["kind"]:
@@ -133,25 +154,59 @@ def store_held(con):
     return stored
 
 
+def _with_others(con, event, stats):
+    """Whether to ask for the other books as well: only where that cannot cost more than DraftKings alone."""
+    if not settings.more_books or con.execute(
+            "select 1 from prop_book_pulls where charged > asked").fetchone():
+        return False
+    known = {stat for (stat,) in con.execute("select distinct stat from prop_lines where event_id=?", (event,))}
+    return known.issuperset(stats)
+
+
+def _read(book, stats):
+    """{(stat, player, line): {"Over": price, "Under": price}} of one book, and {stat: when it last changed}."""
+    lines, changed = {}, {}
+    for market in book["markets"]:
+        stat = next((s for s in stats if MARKETS[s] == market["key"]), None)
+        for o in market["outcomes"] if stat else ():
+            lines.setdefault((stat, o["description"], o["point"]), {})[o["name"]] = o["price"]
+            changed[stat] = market.get("last_update")
+    return lines, changed
+
+
 def _save_game(con, e, stats, fetched, kind=None):
-    """Fetch and store one game's lines in one request: (stats that had any, credits left). With a kind, the
+    """Fetch and store one game's lines in one request: (stats DraftKings had, credits left). With a kind, the
     fetch is written down with them."""
-    found, left = _get(f"/events/{e['id']}/odds", bookmakers="draftkings",
-                       markets=",".join(MARKETS[s] for s in stats), oddsFormat="american")
-    lines = {}
-    for book in found.get("bookmakers", []):
-        for market in book["markets"]:
-            stat = next((s for s in stats if MARKETS[s] == market["key"]), None)
-            for o in market["outcomes"] if stat else ():
-                lines.setdefault((stat, o["description"], o["point"]), {})[o["name"]] = o["price"]
-    had, left = {stat for stat, _, _ in lines}, _credits(left)
-    if had:  # paid for, so kept even if the store is locked or the next game's request fails
-        _store(con, _hold({
-            "event": e["id"], "fetched": fetched, "night": game_date(e["commence_time"]), "kind": kind,
-            "left": left, "stats": sorted(had), "lines": [
-                (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
-                 name, line, prices.get("Over"), prices.get("Under"))
-                for (stat, name, line), prices in lines.items()]}))
+    def ask(books, bill):
+        return _get(f"/events/{e['id']}/odds", bill=bill, bookmakers=",".join(books),
+                    markets=",".join(MARKETS[s] for s in stats), oddsFormat="american")
+
+    bill, others = {}, _with_others(con, e["id"], stats)
+    try:
+        found, left = ask((BOOK, *OTHERS) if others else (BOOK,), bill)
+    except Refused:
+        if not others:
+            raise
+        others = False  # perhaps a book was renamed: DraftKings' lines matter more
+        print("the other books were refused, so only DraftKings was asked for", flush=True)
+        found, left = ask((BOOK,), bill)
+    read = {book["key"]: _read(book, stats) for book in found.get("bookmakers", [])}
+    lines, left = read.pop(BOOK, ({}, {}))[0], _credits(left)
+    had = {stat for stat, _, _ in lines}
+    paid = {
+        "event": e["id"], "fetched": fetched, "night": game_date(e["commence_time"]), "kind": kind,
+        "left": left, "stats": sorted(had), "lines": [
+            (fetched, stat, e["id"], e["commence_time"], e["home_team"], e["away_team"],
+             name, line, prices.get("Over"), prices.get("Under"))
+            for (stat, name, line), prices in lines.items()]}
+    if others:
+        paid["books"] = {"asked": len(stats), "charged": bill.get("charged"), "lines": [
+            (fetched, book, stat, e["id"], name, line, prices.get("Over"), prices.get("Under"), changed[stat])
+            for book, (theirs, changed) in read.items() for (stat, name, line), prices in theirs.items()]}
+        print(f"{len(read)} other books too: {len(stats)} stats asked for, {bill.get('charged')} credits charged",
+              flush=True)
+    if had or others:  # paid for, so kept even if the store is locked or the next game's request fails
+        _store(con, _hold(paid))
     return had, left
 
 
