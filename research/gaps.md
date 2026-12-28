@@ -170,3 +170,28 @@ No cause here is handled by a fix that passes, so this gives no group of picks f
 
 Both seasons were looked at in earlier work; parts 3 and 4 know who really sat; four nights of real lines, whose picks move together within a game; about 40 comparisons in parts 2 to 5, so a lone
 star means little. Saved reports end on October 29, 2026. Rerun: `gaps.py` and `fixes.py` say how.
+
+# The Day-To-Day retest: method and rule, written before any result (2026-12-27, evening)
+
+New evidence: the NBA's reports for 2026-27 up to December 26, fetched tonight. This replaces the short rule in part 2 above.
+
+**Seen before.** October 20 to 29, 2026 (the 1,249 games in part 2: no gain either way), and December 23 to 26 through ESPN's list (75 finished lines in part 6, and the far
+lines of part 1). **The decision is made on October 30 to December 22 only.** The whole season to December 26 is shown next to it and decides nothing.
+
+**Names first.** The lists are read again with the corrected names (branch `name-matching`): Sarr and Carrington in 2024-25, four players with few minutes this season.
+
+**Method: the primary form of part 2, unchanged.** Last report 60+ minutes before tip-off; teammates Questionable, 15+ minutes a game, seen in the team's last five; at most
+three, most minutes first; chances mixed over who sits. Probable plays, Doubtful is out, as live. **One change: the sit rate is a single number, the share of Questionable players
+(10+ minutes, seen in the last five) who sat in 2024-25 and 2025-26 together**, not updated during 2026-27. Compared with the live method on the same reports, counting
+Questionable as playing. Players with 15+ minutes a game, three fixed lines, monthly walk-forward, intervals from resampling nights.
+
+**A stat (points, rebounds, assists) passes if, on the decision dates, the Brier gain's 95% interval is above zero and mean squared error is no worse.** Each stat is judged and would ship by
+itself. Absolute error is shown and does not decide: it rewards aiming at the typical game, not the average. That choice was made after it failed the first version, which is why only new games count.
+
+**What to expect.** In 2025-26 the points gain was +0.00028 with an interval of 0.00017 either side, from 20,340 games. With perhaps half as many here, a real gain that size could easily miss. A miss
+with a positive gain means not shown, not disproved; it still doesn't ship.
+
+Shown besides, deciding nothing: how often each word sat in 2026-27; Questionable by minutes; the gain only where a teammate is Questionable; the leaning (actual less projected).
+
+**Live meaning, after that:** on days with both lists, what the NBA's report said of the players ESPN had as Day-To-Day, and how many of them sat. Passing on the NBA's words does not by itself allow
+using the rate on ESPN's.
