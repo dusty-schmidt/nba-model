@@ -38,6 +38,10 @@ kept less removed                        win rate               -2.7 points [-12
 kept less removed                        win rate less needed   -2.4 points [-11.1, +7.0]  could show 13; nights for 5 points 20
 kept less all that went old              win rate               -1.3 points [-16.3, +11.9]  could show 20; nights for 5 points 48
 kept less all that went old              win rate less needed   -1.7 points [-17.1, +11.8]  could show 21; nights for 5 points 51
+games behind the removed that were decided: 7 ; all that went old: 16
+kept less removed, if every pick were its own coin toss: standard error 9.0 points, could show 25; nights for 5 points 76
+kept less all that went old, if every pick were its own coin toss: standard error 4.7 points, could show 13; nights for 5 points 21
+all value picks: won less the model's expected -8.6 points [-13.2, -4.0]
 
 == 2. both ways (threes apart)
 threes                                        80   44-34-0 out  2 units   +5.1  won 56.4%  model 60.8%  needs 53.5%  price -115
@@ -93,13 +97,13 @@ both ways less only if he plays          win rate less needed   +4.9 points [-17
 == 4. all in
 (a) as saved                                 544  283-245-0 out 16 units   +1.0  won 53.6%  model 62.2%  needs 53.5%  price -115
 (b) same picks under the rule                451  238-213-0 out  0 units   -5.8  won 52.8%  model 62.4%  needs 53.5%  price -115
-(c) shown at the start, rule off             489  238-251-0 out  0 units  -43.2  won 48.7%  model 61.8%  needs 53.3%  price -114
-(c) shown at the start, rule on              452  218-234-0 out  0 units  -41.6  won 48.2%  model 61.8%  needs 53.1%  price -113
-    the rule took away                        37   20-17-0 out  0 units   -1.6  won 54.1%  model 62.3%  needs 54.9%  price -122
+(c) shown at the start, rule off             482  236-246-0 out  0 units  -39.7  won 49.0%  model 61.8%  needs 53.3%  price -114
+(c) shown at the start, rule on              448  218-230-0 out  0 units  -37.6  won 48.7%  model 61.8%  needs 53.1%  price -113
+    the rule took away                        34   18-16-0 out  0 units   -2.1  won 52.9%  model 61.8%  needs 54.7%  price -121
 (b) less (a)                             win rate               -0.8 points [-2.7, +0.9]
 (b) less (a)                             win rate less needed   -0.9 points [-2.9, +0.9]
-(c) rule on less off                     win rate               -0.4 points [-1.3, +0.1]
-(c) rule on less off                     win rate less needed   -0.3 points [-1.1, +0.2]
+(c) rule on less off                     win rate               -0.3 points [-1.0, +0.2]
+(c) rule on less off                     win rate less needed   -0.2 points [-0.8, +0.3]
 
 == 5. projections before and after the news
 all saved lines   all three  246 lines, 16 games; moved 0.35; abs error 2.650 -> 2.602, better by +0.048 [-0.044, +0.161]; squared 14.92 -> 14.20, by +0.722 [-0.311, +1.817]; leaning +0.41 -> +0.20
@@ -116,9 +120,9 @@ value picks only  ast         35 lines, 13 games; moved 0.17; abs error 1.440 ->
    the same, as saved                        410  209-201-0 out  0 units  -19.7  won 51.0%  model 63.2%  needs 53.5%  price -115
    same side: last line                      407  201-206-0 out  0 units  -30.6  won 49.4%  model 62.5%  needs 53.4%  price -115
    same side: as saved                       407  206-201-0 out  0 units  -22.2  won 50.6%  model 63.2%  needs 53.5%  price -115
-(c) that were no value when saved             79   36-43-0 out  0 units  -11.3  won 45.6%  model 58.2%  needs 52.4%  price -110
+(c) that were no value when saved             72   34-38-0 out  0 units   -7.7  won 47.2%  model 58.0%  needs 52.3%  price -110
    the same, saved side/line                  68   29-39-0 out  0 units  -15.0  won 42.6%  model 54.6%  needs 54.1%  price -118
-not among saved lines 11
+not among saved lines 4
 saved as value, not value at the end         134   74-44-0 out 16 units  +20.7  won 62.7%  model 59.0%  needs 53.3%  price -114
 line at the end for the same side: Counter({'same': 354, 'worse': 34, 'better': 19})
 2026-12-25 Mikal Bridges pts over 12.5 -124 0.0 lost ('2026-12-25T13:23:22Z', 12.5, -124, -103)

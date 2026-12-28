@@ -89,6 +89,14 @@ def main(folder):
     compare("kept less removed", removed, kept)
     compare("kept less all that went old", old, kept)
 
+    print("games behind the removed that were decided:", len({r["event"] for r in decided(removed)}), "; all that went old:", len({r["event"] for r in decided(old)}))
+    for label, x, y in (("kept less removed", removed, kept), ("kept less all that went old", old, kept)):
+        se = 50 * (1 / len(decided(x)) + 1 / len(decided(y))) ** .5
+        print(f"{label}, if every pick were its own coin toss: standard error {se:.1f} points, could show {2.8 * se:.0f}; nights for 5 points {3 * (2.8 * se / 5) ** 2:.0f}")
+    expected = [{**r, "result": "won", "need": r["chance"], "as": r["result"]} for r in decided(value)]
+    d, lo, hi, _ = boot([{**r, "zero": 0} for r in expected], [{**r, "zero": 1} for r in expected], lambda r: ((r["as"] == "won") - r["need"]) * r["zero"])
+    print(f"all value picks: won less the model's expected {100 * d:+.1f} points [{100 * lo:+.1f}, {100 * hi:+.1f}]")
+
     print("\n== 2. both ways (threes apart)")
     main_ = [r for r in value if r["stat"] != "fg3m"]
     line("threes", [r for r in value if r["stat"] == "fg3m"])

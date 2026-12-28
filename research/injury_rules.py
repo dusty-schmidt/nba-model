@@ -152,7 +152,7 @@ def collect(source, folder):
                 about = next((r for r in here if r[0] == event), None)
                 if not about or about[2] != tip or not bet or bet["gap"] < service.VALUE:
                     continue
-                if about[14] and any(r[14] for r in here if r[0] == event and r[5] == stat and r[6] == player):
+                if any(r[14] for r in here if r[0] == event and r[5] == stat and r[6] == player):
                     continue
                 h, a = abbrev[about[3].split()[-1]], abbrev[about[4].split()[-1]]
                 found = actual.get((games[night, h, a], bet["pid"]))
