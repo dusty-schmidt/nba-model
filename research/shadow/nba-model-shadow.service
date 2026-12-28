@@ -1,0 +1,13 @@
+# The shadow log of research/injuries.md. By hand: systemctl --user start nba-model-shadow
+[Unit]
+Description=nba-model: log what the injury candidates would project, for the test in research/injuries.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/.local/share/nba-model-shadow/code
+Environment=OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=2
+ExecStart=%h/.local/share/nba-model-shadow/code/.venv/bin/python -m research.shadow %h/.local/share/nba-model-shadow
+CPUQuota=200%
+Nice=19
+MemoryMax=1G
+TimeoutStartSec=3min

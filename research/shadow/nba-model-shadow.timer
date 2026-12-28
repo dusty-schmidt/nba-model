@@ -1,0 +1,12 @@
+# Stops by itself after the last night, April 11, 2027. Remove: systemctl --user disable --now nba-model-shadow.timer
+[Unit]
+Description=nba-model: four times an hour, log games that start in 60 to 75 minutes
+
+[Timer]
+OnCalendar=2026-12-* *:10/15
+OnCalendar=2027-01..03-* *:10/15
+OnCalendar=2027-04-01..11 *:10/15
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
