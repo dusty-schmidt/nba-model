@@ -52,8 +52,9 @@ everything else.
   adjustment; assists and threes have none, because
   adding one did not reliably make them more accurate.
 - **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
-  saved, it stops counting as a pick until a newer line is saved. It stays under **All lines** and says who changed and
-  between which two injury lists. If the change is undone, the line counts again. Picks already made are not touched.
+  saved, it stops counting as a pick until a newer line is saved. It stays under **All lines**, marked **Old line**
+  in place of its value, and sorts below every current value. Open it to see who changed: "Line saved 4:03 PM. Luka Dončić
+  ruled out by 7:47 PM", which is when the app first saw it. **Model picks** says how many are hidden; tap that to see them. If the change is undone, the line counts again. Picks already made are not touched.
 - A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 
