@@ -32,10 +32,23 @@ def test_a_pick_that_only_counts_if_he_sits_or_plays(two):
     (one,) = bet["ifs"]
     assert (one["name"], one["status"], one["counted"], bet["ifs_more"]) == ("Austin Reaves", "Day-To-Day", "in", 0)
     assert one["in"] == {"proj": bet["proj"], "over": pytest.approx(1 - bet["chance"], abs=.002), "chance": bet["chance"],
-                         "gap": bet["gap"], "value": True}
+                         "gap": bet["gap"], "value": True, "other_side": None}
     assert one["out"]["proj"] == pytest.approx(bet["proj"] + 3, abs=.11) and one["out"]["over"] > one["in"]["over"]
     assert not one["out"]["value"] and one["value"] == "in"  # the under is good only with him in
     assert one["after"] is None and one["by"] == "2026-01-20T22:00:00Z"  # he had the word on the first list read
+
+
+def test_the_other_side_is_named_where_it_has_the_value(two):
+    two.listed(mate="Day-To-Day")
+    two.at(10)
+    two.line(8.5)
+    bet = two.bet()
+    (one,) = bet["ifs"]
+    assert bet["side"] == "under" and one["in"]["other_side"] is None
+    assert (one["out"]["value"], one["out"]["other_side"]) == (False, "over")
+    two.con.execute("update prop_lines set over_price=null")
+    two.con.commit()
+    assert two.bet()["ifs"][0]["out"]["other_side"] is None  # no price, no bet
 
 
 def test_a_doubtful_teammate_is_counted_out_and_the_same_two_numbers_swap_places(two):

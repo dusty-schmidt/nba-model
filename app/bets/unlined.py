@@ -1,7 +1,7 @@
 """Regulars who may go either way and have no DraftKings line for the game, while their teammates have one.
 
 A fact to show, from saved lines only: it changes no projection and no pick. On December 25 to 27, 2026, 9 of the 11 such
-players sat, against 6 of 18 who had one. Regulars missing from the injury list are left out: 25 of the 26 without a line, who had had one before, played.
+players sat. Regulars missing from the injury list are left out: 25 of the 26 without a line, who had had one before, played.
 """
 import collections
 

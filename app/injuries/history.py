@@ -64,7 +64,7 @@ class History:
 
     def since(self, team, day, pid):
         """(the last list on which his word was another, the first with the word he has now). The first is None if
-        he had it on every list read here, so that he has had it for longer."""
+        he had it on every list read here: then the second is only the oldest of those, not when it began."""
         times, known = self._words(team, day)
         k = len(known) - 1
         while k > 0 and known[k - 1].get(pid) == known[-1].get(pid):

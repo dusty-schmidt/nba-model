@@ -147,8 +147,10 @@ def _news(history, bet, res, seen):
 def _either_way(history, bet, res, stat, prices):
     """For the teammates who may still go either way, what the bet looks like if each plays and if he sits, with
     everyone else as counted now: the ones that move it most, at most TOLD. The model counts no teammates for threes.
-    "value" says in which of the two the gap is enough; an old line has no value either way."""
+    "value" says in which of the two the gap is enough; an old line has no value either way. "other_side" is the side
+    the bet is not on, where that one has the value instead."""
     found, now = [], res["stats"][stat]
+    other_side = "under" if bet["side"] == "over" else "over"
     for mate in res["open"]:
         other = now.get("other", {}).get(mate["pid"])
         if not other:
@@ -159,7 +161,9 @@ def _either_way(history, bet, res, stat, prices):
             if not chances:
                 break
             gap = round(chances[bet["side"]] - break_even(prices[bet["side"]]), 3)
-            ways.append({"proj": round(x["proj"], 1), "over": round(chances["over"], 3), "chance": round(chances[bet["side"]], 3),
+            against = chances[other_side] - break_even(prices[other_side]) if prices[other_side] is not None else -1
+            ways.append({"other_side": other_side if round(against, 3) >= VALUE else None,
+                         "proj": round(x["proj"], 1), "over": round(chances["over"], 3), "chance": round(chances[bet["side"]], 3),
                          "gap": gap, "value": gap >= VALUE})
         if len(ways) < 2:
             continue
