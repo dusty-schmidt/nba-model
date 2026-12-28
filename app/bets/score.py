@@ -2,7 +2,7 @@
 
 prop_picks holds what the model said when a line was first saved, so nothing here is worked out with
 hindsight. Results are read from the store each time: a stat corrected later corrects the score.
-A pick is a bet only if its value was VALUE or more. Every line, bet or not, tests whose odds were
+A pick is a bet only if its value was RAW_VALUE or more. Every line, bet or not, tests whose odds were
 closer: the average squared miss (Brier score) of the model's chance and of DraftKings' without its cut.
 
 Beside the model are two made-up bettors, one taking every over and one every under, on the same saved
@@ -19,7 +19,7 @@ import collections
 
 from app import names, store
 from app.bets import blend, feed
-from app.bets.service import STATS, VALUE, break_even
+from app.bets.service import STATS, RAW_VALUE, break_even
 
 MOVE = 0.03  # a smaller change in DraftKings' chance, at the same number, is not a clear move
 SIZES = ((0.03, 0.05, "3 to 5"), (0.05, 0.10, "5 to 10"), (0.10, 9, "10 and up"))
@@ -166,7 +166,7 @@ def card():
         if why:
             excluded[night, f"{away.split()[-1]} at {home.split()[-1]}", why] += 1
             continue
-        value = gap is not None and gap >= VALUE
+        value = gap is not None and gap >= RAW_VALUE
         ids = people.get(names.plain(player), [])
         if game is None or any((game, pid) in held for pid in ids):  # not over, or his line is not in yet
             waiting += value

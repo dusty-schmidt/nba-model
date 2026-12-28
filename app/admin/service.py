@@ -63,4 +63,5 @@ def lines():
         "unsaved": len(feed.held()),
         "unmatched": injuries.unmatched(con),
         "moved": {stat: bets.moved(con, stat) for stat in bets.STATS},
+        "moved_before": {stat: bets.moved(con, stat, bets.ALONE) for stat in bets.STATS},
         "days": _days(found), "saves": found[:-RECENT - 1:-1]}

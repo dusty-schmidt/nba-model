@@ -6,6 +6,9 @@ import pytest
 from app.bets import blend, closing, score, service
 from app.projections import service as projections
 from tests.test_bets import bets, league, odds, player, quiet, web  # noqa: F401
+from tests.test_both_ways import two  # noqa: F401
+from tests.test_old_lines import MATE, night  # noqa: F401
+from tests.test_picks_update import moves
 from tests.test_score import finish, picks
 
 BETTING = ("prop_", "game_lines")  # every table with a betting line, or something worked out from one
@@ -83,7 +86,7 @@ def test_its_record_is_its_own_and_the_old_one_goes_on(league, client, web):  # 
     card = score.card()
     raw = {p: g for p, g in league.execute("select player, gap from prop_picks")}
     mixed = {p: g for p, g in league.execute("select player, gap from prop_blends")}
-    assert card["total"]["n"] == sum(g >= service.VALUE for g in raw.values())
+    assert card["total"]["n"] == sum(g >= service.RAW_VALUE for g in raw.values())
     assert card["blend"]["bets"] == sum(g >= blend.VALUE for g in mixed.values()) == 1
     assert (card["blend"]["since"], card["blend"]["won"], card["blend"]["lines"]["n"]) == ("2026-01-20", 1, 2)
     assert card["blend"]["model_alone"]["bets"] == card["total"]["n"]
@@ -99,3 +102,45 @@ def test_closing_saves_go_by_the_model_alone(league, client, web, monkeypatch): 
     assert [v[2] for v in chosen] == ["reb"]
     league.execute("delete from prop_blends")
     assert closing._values(league) == chosen
+
+
+@pytest.mark.parametrize("line", [5.5, 6.5, 7.5, 8.5, 9.5, 10.5])
+@pytest.mark.parametrize("word", ["Day-To-Day", "Doubtful"])
+def test_a_row_and_its_both_ways_figures_say_the_same(two, client, line, word):  # noqa: F811
+    """What is counted now is one of the two ways, to the last digit, at any cutoff the row goes by."""
+    two.listed(mate=word)
+    two.at(10)
+    two.line(line)
+    (row,) = [r for r in client.get("/api/picks").json()["rows"] if r["ifs"]]
+    bet, (one,) = two.bet(), row["ifs"]
+    now, side = one[one["counted"]], row["sides"][row["side"]]
+    assert (now["chance"], now["gap"], now["value"]) == (side["chance"], side["gap"], side["value"]) == \
+        (bet["chance"], bet["gap"], bet["value"])
+    assert row["pick"] is side["value"] is (one["value"] in ("both", one["counted"]))
+    cutoff = client.get("/api/picks").json()["value"]
+    assert cutoff == client.get("/api/bets?stat=reb").json()["value"] == blend.VALUE
+    for shown in (*row["sides"].values(), one["in"], one["out"]):
+        assert shown["value"] is (shown["gap"] >= cutoff)
+    kept = two.con.execute("select gap from prop_blends").fetchall()
+    assert kept == [] or kept[0][0] == side["gap"]
+
+
+def test_line_moves_never_add_up_picks_of_two_methods(league, client, web):  # noqa: F811
+    picks(client, web, ("Luka Doncic", 10.5, -110, -110), ("Derrick Jones", 10.5, -110, -110))
+    league.execute("delete from prop_blends where player like 'Derrick%'")  # his pick is from before the blend
+    league.execute("update prop_picks set recorded='2026-01-01T00:00:00Z' where player like 'Derrick%'")
+    league.execute("update prop_lines set fetched_at='2026-01-20T10:00:00Z'")
+    league.execute("update prop_picks set seen='2026-01-20T10:00:00Z'")
+    league.execute("update prop_blends set seen='2026-01-20T10:00:00Z'")
+    league.commit()
+    service.feed._done.clear()
+    picks(client, web, ("Luka Doncic", 9.5, -110, -110), ("Derrick Jones", 9.5, -110, -110))
+    found = moves(client)
+    assert (found["method"], found["first"]["toward"], found["left_out"]) == (blend.METHOD, 1, 1)
+    league.execute("update prop_lines set commence='2026-01-20T12:00:00Z'")
+    league.commit()
+    assert service.moved(league, "reb")["toward"] == service.moved(league, "reb", service.ALONE)["toward"] == 1
+    league.execute("delete from prop_blends")
+    league.commit()
+    found = moves(client)
+    assert (found["method"], found["first"]["toward"], found["left_out"]) == (service.ALONE, 2, 0)

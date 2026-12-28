@@ -79,6 +79,8 @@ stat where the model alone did as well as the blend. Four nights are too few to 
 ## What goes by what
 
 - Shown chance, value and picks, and what a bet looks like if a teammate sits: the blend. `raw` on each bet has the model's own.
+- One function gives every shown chance, value and cutoff (`service._sides`), and the API sends the cutoff as `value`.
+- Which way lines moved is counted for each method on its own, as the two values are on different scales.
 - `prop_picks` goes on as before with the model alone, so its record never breaks. `prop_blends` holds the new picks on the same lines.
 - "Model + market" goes on with the model's own picks, so its record stays one thing. The same bet on blended picks needs nothing more
   stored, and can be added with a record of its own once there are some. Betting blind takes every line and is not touched.
