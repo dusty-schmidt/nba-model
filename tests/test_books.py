@@ -2,13 +2,14 @@
 import io
 import json
 import urllib.error
+from datetime import timedelta
 
 import pytest
 
 from app.bets import closing, feed, service, watch
 from tests.test_bets import event, league, odds, quiet, web  # noqa: F401
-from tests.test_closing import NAMES, closed, lines, near, paid, pick, quiet_dashboard  # noqa: F401
-from tests.test_watch import both, slate  # noqa: F401
+from tests.test_closing import NAMES, TIP, closed, lines, near, paid, pick, quiet_dashboard  # noqa: F401
+from tests.test_watch import at, both, slate  # noqa: F401
 
 
 def several(*stats, books=("draftkings", "fanduel", "pinnacle")):
@@ -189,3 +190,32 @@ def test_two_jobs_at_once_cannot_both_try(league, known):  # noqa: F811
     stats = tuple(NAMES)
     assert feed._with_others(league, "e2", stats, feed.stamp(feed.now()))
     assert not feed._with_others(league, "e2", stats, "2026-01-22T02:55:00Z")
+
+
+def test_a_free_failure_before_a_charged_one_does_not_lead_to_paying_twice(league, near, monkeypatch):  # noqa: F811
+    near.events = [event(f"g{n}", away="New York Knicks", tip="2026-01-22T03:00:00Z") for n in (1, 2)]
+    balance, tries, real = [200], [], feed._get
+
+    def get(path, bill=None, **params):
+        if "/odds" not in path:
+            return real(path, **params)[0], str(balance[0])
+        tries.append(path.split("/")[-2])
+        if tries == ["g1", "g2"]:
+            balance[0] -= 4  # charged, but the answer never came
+        raise feed.FeedError("timed out")
+    monkeypatch.setattr(feed, "_get", get)
+    closing.run(league)
+    at(monkeypatch, TIP - timedelta(minutes=4))
+    closing.run(league)
+    assert tries == ["g1", "g2"]  # four credits went and nobody knows for which game, so neither is paid for again
+
+
+def test_a_file_set_aside_is_stored_once_it_is_named_back(league, known):  # noqa: F811
+    folder = feed.settings.data_dir / "unsaved"
+    with pytest.MonkeyPatch.context() as m:
+        m.setattr(feed, "_store", lambda con, path: (_ for _ in ()).throw(ValueError("spoiled")))
+        feed.save(league, known.events[0], tuple(NAMES), "closing")
+    (bad,) = folder.glob("*.bad")
+    bad.rename(bad.with_suffix(".json"))
+    assert feed.store_held(league) == 1
+    assert league.execute("select count(*) from prop_lines where fetched_at='2026-01-22T02:54:00Z'").fetchone() == (4,)

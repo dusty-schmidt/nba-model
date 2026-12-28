@@ -73,6 +73,8 @@ or removing a feature touches one place.
 - `app/store.py`: the SQLite store (schema and idempotent upserts), shared by every feature.
 - `app/jobs.py`: what each timed job last did and its failures (`data/jobs/<name>.json`), shown on `/admin`. A job
   says what failed with `jobs.failed(...)` and goes on. Lines paid for while the store is locked wait in `data/unsaved/`.
+  A file there that can never be stored is renamed to `.bad` and reported; once the cause is fixed, rename it back to `.json`
+  and the next run stores its lines.
 - `app/players/`: players and their cards (`/api/state`, `/api/players`, `/api/player/<id>`).
 - `app/table/`: the Players tab's sortable table: a season's averages, per-36 rates and DraftKings
   fantasy points (`/api/table?season=`), and one night's players, projections and stored lines
