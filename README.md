@@ -32,7 +32,11 @@ everything else.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
-- Filter by game, market, player or team, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- Filter by game, market, player or team, line move, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
+- The badge on a row says how the line has moved since it was **first saved**: filled green with arrows meeting is
+  **toward** the pick, a red outline with arrows parting is **away**. Beside it is the change, "8.5 → 7.5", or the price
+  when only that moved. No badge means it hasn't moved or was saved only once; open the player to see which. With
+  **All lines** it is about the side shown. **Any line move** keeps only the lines that went one way.
 - Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
   where it is **now** at that side's price, who is out, and the last 10 results.
 - Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
@@ -47,7 +51,15 @@ everything else.
   players have no type yet, so they get all players. The points and rebounds projections have a small opponent
   adjustment; assists and threes have none, because
   adding one did not reliably make them more accurate.
-- A pick is the same as on **Best bets**: value of 3 or more. Points and threes show up only after
+- **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
+  saved, it stops counting as a pick until a newer line is saved. It stays under **All lines**, marked **Old line**
+  in place of its value, and sorts below every current value. Open it to see who changed: "Line saved 4:03 PM. Luka Dončić
+  ruled out by 7:47 PM", which is when the app first saw it. **Model picks** says how many are hidden; tap that to see them. If the change is undone, the line counts again. Picks already made are not touched.
+- **When a teammate may go either way** (day-to-day, questionable or doubtful), open the line to see the projection, the chance
+  and the value if he plays and if he sits, and which of the two is counted now. The row says "Value only if Riley plays" when the
+  value hangs on it. Threes show neither: their model counts no teammates. An opened line also names teammates in doubt who
+  have no DraftKings line while at least four others on the team do.
+- A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 
 ## Admin
@@ -107,7 +119,7 @@ These are for information. The model has no tested edge on spreads or totals, an
 
 | On the card | Meaning |
 |---|---|
-| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it |
+| value +5.0 | The model's chance minus the chance the price needs. Under 3 is within the model's error, so ignore it. A line older than a change in who plays doesn't count either, whatever its value |
 | model 57% | How often the model thinks this bet wins |
 | needs 52% | How often it must win to break even at that price |
 | projects 8.4 | The model's average for that game |

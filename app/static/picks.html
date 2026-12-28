@@ -23,8 +23,16 @@ summary::-webkit-details-marker{display:none}
 .who{display:flex;align-items:center;min-width:0;font-weight:650;white-space:nowrap}
 .who b{font-weight:inherit;overflow:hidden;text-overflow:ellipsis}
 .bet{font-weight:650}.bet .dim{font-weight:400}
-.nums{grid-column:1/-1;display:flex;flex-wrap:wrap;column-gap:14px;font-size:13px;color:var(--dim)}
+.nums{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;column-gap:9px;font-size:13px;color:var(--dim)}
 .nums b{color:var(--tx);font-weight:650}
+.nums .move{margin-left:auto}.nums .move:empty{display:none}
+#old{font-size:13px;color:var(--dim)}
+#old button{background:none;border:0;padding:10px 0;color:var(--dim);text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.nums .old{color:var(--tx);font-style:italic}.old svg{width:12px;height:12px;margin-right:4px;vertical-align:-1px;fill:none;stroke:currentColor;stroke-width:1.3}
+.hangs{grid-column:1/-1;font-size:13px;color:var(--tx)}.hangs svg{width:12px;height:12px;margin-right:5px;vertical-align:-1.5px;fill:none;stroke:currentColor;stroke-width:1.3}
+.ways{display:grid;grid-template-columns:repeat(4,max-content);gap:2px 14px;padding-top:3px;color:var(--dim)}.ways b{color:var(--tx)}
+#key{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:13px;color:var(--dim)}
+#key>span,.moves .cue{display:flex;align-items:center;gap:6px}
 .hit{text-align:right;font-weight:700;line-height:1.2}
 .hit small{font-weight:400;font-size:12px;color:var(--dim)}
 .strip{width:92px;height:28px;display:block}
@@ -52,13 +60,14 @@ footer p+p{padding-top:6px}
   header{padding-top:26px}h1{font-size:32px}
   .filters{grid-template-columns:repeat(12,1fr)}
   #view,#side,#period{grid-column:span 4;order:-1}
-  #game,#sort{grid-column:span 3}#q,#stat,#min{grid-column:span 2}
-  .head,summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,1.5fr) 78px 66px 100px 120px;column-gap:16px}
+  #game,#sort,#q,#stat,#min,#moved{grid-column:span 2}
+  .head,summary{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.75fr) minmax(0,1.7fr) 116px 74px 76px 100px 120px;column-gap:14px}
   .head{font-size:13px;color:var(--dim);padding-top:14px}
-  .head :nth-child(n+4):nth-child(-n+6){text-align:right}
+  .head :nth-child(n+5):nth-child(-n+7){text-align:right}
   .nums{display:contents}
   .nums>span{text-align:right;font-size:15px}.nums .game{text-align:left;font-size:13px;color:var(--dim)}.nums i{display:none}
-  .who{order:1}.nums>.game{order:2}.bet{order:3}.nums>span{order:4}.hit{order:5}.strip{order:6;width:120px;height:34px}
+  .who{order:1}.nums>.game{order:2}.bet{order:3}.nums>.move,.nums>.move:empty{order:4;text-align:left;display:block;margin:0}.nums>span{order:5}.hit{order:6}.strip{order:7;width:120px;height:34px}
+  .hangs{order:8;grid-column:3/-1}
   summary:hover{background:var(--raise)}
 }
 .nums i{font-style:normal}
@@ -78,11 +87,14 @@ footer p+p{padding-top:6px}
       <button data-v="both">Both</button><button data-v="over">Over</button><button data-v="under">Under</button></div>
     <div class="seg" id="period" role="group" aria-label="Games the hit count covers">
       <button data-v="season">Season</button><button data-v="last10">Last 10</button><button data-v="last5">Last 5</button></div>
-    <input id="q" class="wide" type="search" placeholder="Player or team" aria-label="Search player or team" autocomplete="off">
+    <input id="q" type="search" placeholder="Player or team" aria-label="Search player or team" autocomplete="off">
+    <select id="moved" aria-label="Line movement"><option value="">Any line move</option><option value="toward">Moved toward</option><option value="away">Moved away</option></select>
     <select id="min" aria-label="Lowest hit rate"><option value="0">Any hit rate</option><option value="50">Hit 50% or more</option><option value="60">Hit 60% or more</option><option value="70">Hit 70% or more</option><option value="80">Hit 80% or more</option></select>
-    <select id="sort" aria-label="Sort"><option value="time">Sort by game time</option><option value="stat">Sort by market</option><option value="gap">Sort by value</option><option value="hit">Sort by hit rate</option></select>
+    <select id="sort" aria-label="Sort"><option value="time">Sort: game time</option><option value="stat">Sort: market</option><option value="gap">Sort: value</option><option value="hit">Sort: hit rate</option></select>
   </div>
-  <div class="head" aria-hidden="true"><span>Player</span><span>Game</span><span>Bet</span><span>Projection</span><span>Value</span><span id="h-hit"></span><span>Each game</span></div>
+  <p id="key"></p>
+  <p id="old"></p>
+  <div class="head" aria-hidden="true"><span>Player</span><span>Game</span><span>Bet</span><span>Line move</span><span>Projection</span><span>Value</span><span id="h-hit"></span><span>Each game</span></div>
   <div id="list"></div>
 </main>
 <footer class="wrap">
@@ -96,7 +108,7 @@ const points=g=>(g<0?'\u2212':'+')+Math.abs(100*g).toFixed(1);
 let D=null,loadedAt=0,shown='',failed='';
 const open=new Set();
 // The choices that say how you like the page are remembered; a game, search or hit rate would hide lines unnoticed tomorrow.
-const F={view:'picks',side:'both',period:'last10',stat:'',sort:'time',game:'',q:'',min:0};
+const F={view:'picks',side:'both',period:'last10',stat:'',sort:'time',game:'',q:'',min:0,moved:'',old:false};
 const KEEP=['view','side','period','stat','sort'];
 try{const saved=JSON.parse(localStorage.getItem('picks')||'{}');for(const k of KEEP)if(k in saved)F[k]=saved[k]}catch(e){}
 
@@ -111,17 +123,21 @@ function sideOf(r){
   return r.sides[s]?s:null}
 const rate=(r,s)=>{const h=r.hits[F.period];return h.games?h[s]/h.games:null};
 
-function pick(){
+// A line older than news of who plays: its value says nothing until a newer line is saved. These would have been picks.
+const hidden=r=>r.old&&r.sides[r.side].gap>=D.value;
+
+function pick(side=sideOf){
   const words=F.q.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim();
   const out=[];
   for(const r of live()){
-    const s=sideOf(r);if(!s)continue;
+    const s=side(r);if(!s||F.old&&!hidden(r))continue;
     if(F.stat&&r.stat!==F.stat||F.game&&r.event!==F.game)continue;
     const text=[r.name,r.home,r.away].join(' ').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'');
     if(words&&!text.includes(words))continue;
+    if(F.moved&&r.sides[s].move!==F.moved)continue;
     if(+F.min&&!(rate(r,s)*100>=+F.min-1e-9&&rate(r,s)!==null))continue;
     out.push([r,s])}
-  const gap=([r,s])=>r.sides[s].gap??-9,hit=([r,s])=>rate(r,s)??-1,tip=([r])=>Date.parse(r.tip);
+  const gap=([r,s])=>r.old?-8:r.sides[s].gap??-9,hit=([r,s])=>rate(r,s)??-1,tip=([r])=>Date.parse(r.tip);
   const byGap=(a,b)=>gap(b)-gap(a),byName=(a,b)=>tip(a)-tip(b)||a[0].event.localeCompare(b[0].event)||a[0].name.localeCompare(b[0].name)||ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat);
   const how={time:byName,stat:(a,b)=>ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat)||byName(a,b),gap:(a,b)=>byGap(a,b)||byName(a,b),
     hit:(a,b)=>hit(b)-hit(a)||b[0].hits[F.period].games-a[0].hits[F.period].games||byName(a,b)};
@@ -136,6 +152,49 @@ function strip(r,s){
     const d=x-r.line,h=Math.max(Math.abs(d)/most*15,d?2:0),won=s==='over'?d>0:d<0;
     return '<rect x="'+(x0+i*w+w*.12).toFixed(1)+'" y="'+(d>0?16.5-h:17.5).toFixed(1)+'" width="'+(w*.76).toFixed(1)+'" height="'+h.toFixed(1)+'" fill="var(--'+(won?s:'miss')+')"/>'}).join('')+'</svg>'}
 
+// How this side's line moved since it was first saved: nothing for a line that stayed, or was saved once.
+const MOVE={toward:'toward',away:'away from'};
+const target=(r,s)=>s===r.side&&r.pick?'pick':s;
+function moved(r,s,p){
+  if(p.move!=='toward'&&p.move!=='away')return '';
+  const [was,is]=p.was.line===r.line?[odds(p.was.price),odds(p.price)]:[p.was.line,r.line];
+  return moveIcon(p.move,was+' \u2192 '+is,'Line moved '+MOVE[p.move]+' the '+target(r,s)+', from '+was+' to '+is)}
+
+const CLOCK='<svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="5"/><path d="M6 3v3.2l2 1.3"/></svg>';
+
+// Who changed on the injury lists since the line was saved. A change is known by the first list that had it, not to the minute.
+const OUT=['out','doubtful','suspension'];
+function changed(c){
+  const w=(c.now||'').toLowerCase();
+  return w==='out'?'ruled out':w==='suspension'?'suspended':OUT.includes(w)||!c.counts&&w?'listed as '+w:w?'back to '+w:'off the injury list'}
+function news(r){
+  const told=c=>r.ifs.some(m=>m.name===c.name)||r.ifs_rest.includes(c.name)||/^(day-to-day|questionable)$/i.test(c.latest||'')&&r.reasons.some(t=>t.includes('counted as playing')&&(c.name===r.name?/^(day-to-day|questionable)/.test(t):t.includes(c.name)));
+  const by=new Map();
+  for(const c of r.news)if(c.counts||!told(c)){const k=changed(c)+' by '+time(c.by);by.set(k,[...(by.get(k)||[]),c.name])}
+  if(!by.size)return '';
+  return '<p>'+(r.old?'<b>':'')+'Line saved '+time(r.seen)+'. '+[...by].map(([k,n])=>esc((n.length>1?n.slice(0,-1).join(', ')+' and ':'')+n.at(-1)+' '+k)+'.').join(' ')+(r.old?'</b>':'')+'</p>'}
+
+// A teammate who may go either way: a mark on the row when the value hangs on it, and both ways in the opened line.
+const SPLIT='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 6h4l4-4M5 6l4 4M9 4.5V2H6.5M9 7.5V10H6.5"/></svg>';
+const list=(names,and)=>(names.length>1?names.slice(0,-1).join(', ')+and:'')+names.at(-1);
+const last=n=>n.replace(/ (Jr\.|Sr\.|I{2,3}|IV)$/,'').split(' ').slice(1).join(' ')||n;
+function hangs(r,s){
+  const some=s===r.side?r.ifs.filter(m=>m.value==='in'||m.value==='out'):[];if(!some.length)return '';
+  // Value as counted now stays only while each of them does as counted; otherwise any one of them can bring it.
+  const and=some[0].value===some[0].counted?' and ':' or ';
+  const say=[['in','play'],['out','sit']].map(([way,verb])=>{const n=some.filter(m=>m.value===way).map(m=>last(m.name));return n.length?list(n,and)+' '+verb+(n.length>1&&and===' and '?'':'s'):''}).filter(Boolean);
+  return '<div class="hangs">'+SPLIT+'Value only if '+esc(say.join(and))+'</div>'}
+function ways(r){
+  const pct=x=>Math.round(100*x)+'%',against=r.side==='over'?'under':'over';
+  const line=(say,w)=>'<span>'+say+'</span><span>Proj <b>'+w.proj.toFixed(1)+'</b></span><span>'+cap(r.side)+' <b>'+pct(w.chance)+'</b></span><span>'+(r.old?'':w.value?'Value <b>'+points(w.gap)+'</b>':w.other_side?cap(against)+' is the pick':points(w.gap)+', no pick')+'</span>';
+  const since=m=>r.news.some(c=>c.counts&&c.name===m.name)?'':m.after?' by '+time(m.by):' since at least '+time(m.by);
+  const same=m=>m.in.proj===m.out.proj&&pct(m.in.chance)===pct(m.out.chance)&&m.in.value===m.out.value&&m.in.other_side===m.out.other_side;
+  const none=new Map();
+  for(const n of D.no_line)if(n.event===r.event&&n.team===r.team&&n.pid!==r.pid){const t=time(n.as_of);none.set(t,[...(none.get(t)||[]),n.name])}
+  return r.ifs.map(m=>'<p><b>'+esc(m.name)+'</b>, '+esc(m.status.toLowerCase())+since(m)+', counted as '+(m.counted==='in'?'playing':'out')+'.'+(same(m)?' Same projection and chance either way.</p>':'</p><div class="ways">'+line('Plays',m.in)+line('Sits',m.out)+'</div>')).join('')
+    +(r.ifs_rest.length?'<p>Also uncertain: '+esc(list(r.ifs_rest,' and '))+'.</p>':'')
+    +[...none].map(([t,n])=>'<p>No DraftKings line for '+esc(list(n,' or '))+' as of '+t+'.</p>').join('')}
+
 function row([r,s]){
   const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|');
   const team=r.team?r.team+(r.team===r.home?' vs '+r.away:' at '+r.home):match(r);
@@ -144,7 +203,7 @@ function row([r,s]){
     +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
     +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
     +strip(r,s)
-    +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
+    +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Proj </i><b>'+r.proj.toFixed(1)+'</b></span>'+(r.old?'<span class="old">'+CLOCK+'Old line</span>':'<span><i>Value </i><b>'+points(p.gap)+'</b></span>'))+'<span class="move">'+moved(r,s,p)+'</span></div>'+hangs(r,s)
     +'</summary>'+more(r,s,p)+'</details>'}
 
 // What the opponent allows players like this one, beside their league average.
@@ -155,18 +214,19 @@ function versus(r){
     :'<p>'+say+esc(who)+': too few games to say.</p>'}
 
 // Where the line was first saved and where it is now, at this side's prices.
-const MOVE={toward:'toward',away:'away from'};
 function moves(r,s,p){
   if(!r.first)return '<p>One line saved so far, '+time(r.seen)+'.</p>';
   const line=(l,x,t)=>'<span class="dim">'+l+'</span><b>'+x.line+'</b><span>'+(x.price===null?'no price':odds(x.price))+'</span><span class="dim">'+t+'</span>',mine=s===r.side&&r.pick;
   return '<div class="moves">'+line('First saved',p.was,time(r.first))+line('Now',{line:r.line,price:p.price},time(r.seen))
-    +(p.move?'<b class="cue">'+(p.move==='same'?'Same as first saved':'Moved '+MOVE[p.move]+' the '+(mine?'pick':s))+'</b>':'')+'</div>'
+    +(p.move?'<b class="cue">'+(p.move==='same'?'Same as first saved':moveIcon(p.move)+'<span>Moved '+MOVE[p.move]+' the '+target(r,s)+'</span>')+'</b>':'')+'</div>'
     +(mine&&r.switched?'<p>The first pick was '+r.switched.side+' '+r.switched.line+'.</p>':'')}
 
 function more(r,s,p){
   const pct=x=>Math.round(100*x)+'%';
   return '<div class="more" style="--c:var(--'+s+')">'
+    +news(r)
     +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
+    +ways(r)
     +moves(r,s,p)
     +versus(r)
     +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
@@ -186,12 +246,15 @@ function draw(){
   shown=[...games.keys()].join();
   if(F.game&&!games.has(F.game))F.game='';
   $('#game').innerHTML='<option value="">All games</option>'+[...games.values()].sort((a,b)=>Date.parse(a.tip)-Date.parse(b.tip)).map(r=>'<option value="'+esc(r.event)+'">'+esc(match(r))+', '+time(r.tip)+'</option>').join('');
-  for(const id of ['game','stat','min','sort'])$('#'+id).value=F[id];
+  for(const id of ['game','stat','min','moved','sort'])$('#'+id).value=F[id];
   for(const id of ['view','side','period'])for(const b of $('#'+id).children)b.setAttribute('aria-pressed',b.dataset.v===F[id]);
   $('#h-hit').textContent='Hit, '+PERIOD[F.period];
   const got=ORDER.filter(s=>D.updated[s]&&rows.some(r=>r.stat===s)),none=ORDER.filter(s=>!got.includes(s));
   $('#updated').innerHTML=(got.length?'Lines last updated: '+got.map(s=>STAT[s]+' '+time(D.updated[s])).join(', ')+'.'+(none.length?' No '+none.map(s=>STAT[s]).join(' or ')+' lines yet.':''):'No lines right now.')
     +(rows.length&&!D.injuries_as_of?' <span class="over">No current injury list, so absences are not counted.</span>':'')+(failed?' <span id="trouble">'+esc(failed)+'</span>':'');
+  $('#key').innerHTML='<span>'+moveIcon('toward')+' line moved toward the '+(F.view==='picks'?'pick':'side shown')+'</span><span>'+moveIcon('away')+' moved away</span>';
+  const n=F.view==='picks'?pick(r=>hidden(r)&&(F.side==='both'||F.side===r.side)?r.side:null).length:0;
+  $('#old').innerHTML=F.old?'<button data-old="">Showing only lines older than injury news. Back to model picks</button>':n?'<button data-old="1">'+n+(n===1?' pick':' picks')+' hidden: line older than injury news</button>':'';
   const list=pick();let last=null,html='';
   for(const item of list){
     const r=item[0],group=F.sort==='time'?r.event:F.sort==='stat'?r.stat:'';
@@ -201,14 +264,15 @@ function draw(){
     html+=row(item)}
   $('#list').innerHTML=html||'<div class="empty">'+empty()+'</div>'}
 
-function set(k,v){F[k]=v;try{localStorage.setItem('picks',JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,F[k]]))))}catch(e){}draw()}
-for(const id of ['view','side','period'])$('#'+id).onclick=e=>{const b=e.target.closest('button');if(b)set(id,b.dataset.v)};
-for(const id of ['game','stat','min','sort'])$('#'+id).onchange=e=>set(id,e.target.value);
+function set(k,v){F[k]=v;try{localStorage.setItem('picks',JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,k==='view'&&F.old?'picks':F[k]]))))}catch(e){}draw()}
+for(const id of ['view','side','period'])$('#'+id).onclick=e=>{const b=e.target.closest('button');if(b){if(id==='view')F.old=false;set(id,b.dataset.v)}};
+$('#old').onclick=e=>{const b=e.target.closest('button');if(b){F.old=!!b.dataset.old;set('view',F.old?'all':'picks')}};
+for(const id of ['game','stat','min','moved','sort'])$('#'+id).onchange=e=>set(id,e.target.value);
 $('#q').oninput=e=>set('q',e.target.value);
 $('#list').addEventListener('toggle',e=>{const k=e.target.dataset.k;if(k)open[e.target.open?'add':'delete'](k)},true);
 $('#list').onclick=e=>{const b=e.target.closest('[data-do]');if(!b)return;
   if(b.dataset.do==='all')set('view','all');else if(b.dataset.do==='stat')set('stat','');
-  else{Object.assign(F,{game:'',q:'',min:0,side:'both'});$('#q').value='';set('stat','')}};
+  else{Object.assign(F,{game:'',q:'',min:0,moved:'',old:false,side:'both'});$('#q').value='';set('stat','')}};
 
 // The button covers the soonest night with games still to start.
 UP.get=()=>D&&D.update;UP.done=()=>load(true);

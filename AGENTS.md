@@ -87,7 +87,7 @@ or removing a feature touches one place.
   `watch.py`, run every 10 minutes by the lab's timer, saves first lines,
   then has the dashboard keep its picks on them (`POST /api/bets/keep`; tried again for an hour, never later);
   a pick keeps the time it was made (`recorded`, UTC) and why it doesn't count, if so (`excluded`);
-  `prop_picks` holds what the model said about each player's first line (late additions from the copy before
+  `prop_picks` holds what the model said about each player's first line that wasn't old (late additions from the copy before
   tip-off), and `score.py` scores those picks once the game is over (`/api/bets/score`), never with hindsight, beside two
   made-up bettors who take every over and every under on the same lines, and a third who takes only the value
   picks the line then clearly moved toward, at the later line and price (`moved_to`).
@@ -96,7 +96,9 @@ or removing a feature touches one place.
   show only: `research/README.md` has what they are worth to the projections.
 - `app/injuries/`: ESPN's injury list, or the NBA's official report (`official.py`) if ESPN fails,
   fetched when a card needs it (at most every 10 minutes) and by the daily pull. Every copy is kept
-  in `injury_lists`. With neither, projections ignore absences rather than guess.
+  in `injury_lists`. With neither, projections ignore absences rather than guess. `history.py` says from those lists
+  who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
+  teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.
 - `app/matchups/`: what the next (or any) opponent allows the player's archetype, against each
   player's own average (`/api/matchup/<id>?stat=&opp=`).
@@ -111,6 +113,11 @@ or removing a feature touches one place.
 - `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
   (which decides the picks), with both sides of each line now and when first saved, and hit counts for the season, last 10 and last 5.
   `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
+  `ifs` on a row: teammates who may go either way (Day-To-Day, Questionable, Doubtful; 15+ minutes), at most two, each with
+  the row's side as the same live model sees it if he plays (`in`) and if he sits (`out`), one at a time. `value` is `both`, `in`, `out` or null,
+  for the row's own side; `other_side` in a way names the other side where that one has the value instead. `after` null means he had
+  the status by `by` at the latest, not since then. Threes have none: their model counts no teammates. `ifs_rest` names the others in doubt.
+  `no_line` (`app/bets/unlined.py`): such players without a DraftKings line while 4+ teammates have one. Neither changes a projection or a pick.
   It only reads: no picks recorded, no credits. A push is neither a hit nor a game.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
