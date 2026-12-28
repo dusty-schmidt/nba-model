@@ -127,6 +127,25 @@ CREATE TABLE IF NOT EXISTS prop_events (
     home TEXT NOT NULL,
     away TEXT NOT NULL
 );
+-- What the blended chance (app/bets/blend.py) said about the same lines as prop_picks, from the night it went live. raw, book
+-- and chance are of `side`, which can be the other one than in prop_picks. prop_picks stays the model alone.
+CREATE TABLE IF NOT EXISTS prop_blends (
+    event_id TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    player TEXT NOT NULL,
+    seen TEXT NOT NULL,
+    side TEXT NOT NULL,
+    line REAL NOT NULL,
+    price INTEGER NOT NULL,
+    raw REAL NOT NULL,
+    book REAL NOT NULL,
+    chance REAL NOT NULL,
+    gap REAL NOT NULL,
+    weight REAL NOT NULL,
+    method TEXT NOT NULL,
+    recorded TEXT NOT NULL,
+    PRIMARY KEY (event_id, stat, player)
+);
 CREATE TABLE IF NOT EXISTS prop_picks (
     event_id TEXT NOT NULL,
     stat TEXT NOT NULL,
@@ -160,6 +179,27 @@ CREATE TABLE IF NOT EXISTS prop_lines (
     under_price INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_prop_lines ON prop_lines(stat, fetched_at);
+-- Other books' lines, saved with DraftKings' under the same fetched_at (feed.py). prop_lines stays DraftKings only.
+CREATE TABLE IF NOT EXISTS prop_books (
+    fetched_at TEXT NOT NULL,
+    book TEXT NOT NULL,
+    stat TEXT NOT NULL,
+    event_id TEXT NOT NULL,
+    player TEXT NOT NULL,
+    line REAL NOT NULL,
+    over_price INTEGER,
+    under_price INTEGER,
+    updated TEXT  -- when the book last changed that stat, as the feed says
+);
+CREATE INDEX IF NOT EXISTS idx_prop_books ON prop_books(event_id, stat, fetched_at);
+-- Each pull that asked for them: the stats asked for and the credits charged. More charged than asked turns them off.
+CREATE TABLE IF NOT EXISTS prop_book_pulls (
+    event_id TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    asked INTEGER NOT NULL,
+    charged INTEGER,
+    PRIMARY KEY (event_id, fetched_at)
+);
 -- Players in an early game whose line ESPN had not filled in (results.py): not sat out, not known yet.
 CREATE TABLE IF NOT EXISTS held_players (
     game_id INTEGER NOT NULL,

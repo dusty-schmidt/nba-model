@@ -115,3 +115,11 @@ def test_another_days_report_says_nothing_of_this_game(lists):
     lists("23:30", {A: "Available"}, "NBA.com", ("BOS",), day="2026-12-26")
     lists("23:40", {A: "Out"}, day="2026-12-26")
     assert History(lists.con, at("20:00", "2026-12-26")).changes("BOS", DAY, (A,), at("20:00", "2026-12-26")) == []
+
+
+def test_two_lists_read_in_the_same_second_are_one_step(lists):
+    """Otherwise the news is said to have come "between 11:50 and 11:50"."""
+    lists("18:00", {A: "Day-To-Day"})
+    lists("18:20", {A: "Day-To-Day"})
+    lists("18:20", {A: "Questionable"}, "NBA.com", ("BOS",))
+    assert changes(lists, "18:05") == [(A, "Day-To-Day", "Questionable", "18:00", "18:20", False)]

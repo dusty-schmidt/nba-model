@@ -70,7 +70,7 @@ def test_both_sides_of_a_line_and_the_models_pick(league, client, web):  # noqa:
 def test_a_pick_is_what_best_bets_calls_value(league, client, web, monkeypatch):  # noqa: F811
     gap = rows(client, web, ("Luka Doncic", 9.5, -110, -110))["Luka Dončić"]["sides"]["under"]["gap"]
     for value, pick in ((gap, True), (gap + 0.001, False)):
-        monkeypatch.setattr(bets, "VALUE", value)
+        monkeypatch.setattr(bets.blend, "VALUE", value)
         assert client.get("/api/picks").json()["rows"][0]["pick"] is pick
 
 

@@ -2,8 +2,8 @@
 
 For whoever takes on injury uncertainty next, once PR 11 is live. Delete this file once its contents are settled in the code or `AGENTS.md`.
 
-**State.** Branch `league-report`, PR 11, not released. It has main as of PR 17 in it. Still to do before release: compare a live
-board under both orders, with the first real request (December 28, away from tip-offs). The code has never asked the league's host for a real report; everything was tested on saved files.
+**State.** Live since December 28, 2026, 11:50 AM ET (PR 11). First real requests that day: 11:15 and 11:45 AM reports, both answered
+200, the first in 0.2 seconds. Four of the night's eight teams had filed. No projection differed from ESPN alone: the lists agreed on every regular.
 
 **Files changed**
 - `app/injuries/official.py`: `newest()` decides whether to ask and records the answer; `read()` now gives `{team: game date}` for the teams that have filed.
