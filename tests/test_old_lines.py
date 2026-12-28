@@ -6,11 +6,12 @@ from pathlib import Path
 import pytest
 
 from app import store
-from app.bets import feed, score, service
+from app.bets import closing, feed, score, service
 from app.injuries import service as injuries
 from app.projections import absences
 from app.projections import service as projections
 from tests.test_bets import NOW, bets, league, odds, player, quiet, web  # noqa: F401
+from tests.test_score import finish
 
 STATIC = Path(service.__file__).parents[1] / "static"
 MATE, BENCH = 13, 14
@@ -206,3 +207,39 @@ def test_update_reads_the_injury_list_first_and_goes_on_without_it(night, client
 def test_teammates_are_those_on_the_team_now(night):
     gone = absences.Absences(night.con)
     assert set(gone.teammates("LAL")) == {11, MATE} and gone.teammates("XXX") == []
+
+
+def _kept_then_old(night):
+    """A value pick on 5.5, whose line then turns old; a newer line of 9.5 follows."""
+    night.listed()
+    night.at(10)
+    night.line()
+    service.keep_all()
+    night.at(20)
+    night.listed(mate="Out")
+    assert service.best("reb")["bets"][0]["old"]
+
+
+def test_a_kept_pick_is_scored_at_its_first_line_and_price_after_its_line_turns_old(night):
+    _kept_then_old(night)
+    kept = night.con.execute("select * from prop_picks").fetchall()
+    night.at(30)
+    night.line(9.5)
+    service.keep_all()
+    finish(night.con, luka=8)
+    night.at(10 * 60)
+    total = score.card()["total"]
+    assert night.con.execute("select * from prop_picks").fetchall() == kept
+    assert (total["n"], total["won"]) == (1, 1)  # over 5.5 at -110; 8 rebounds would have lost over 9.5
+    assert total["units"] == pytest.approx(100 / 110, abs=0.01)
+
+
+def test_a_line_turning_old_never_drops_a_closing_save(night, monkeypatch):
+    _kept_then_old(night)
+    night.con.execute("update prop_picks set stat='pts'")  # a stat that "mixed" saves only with a value pick
+    night.con.commit()
+    monkeypatch.setattr(closing.settings, "closing_lines", "mixed")
+    game = {"id": "e1", "commence_time": "2026-01-21T03:00:00Z"}
+    assert closing._chosen(night.con, game) == ["pts", "reb", "ast"]
+    night.con.execute("delete from prop_picks")
+    assert closing._chosen(night.con, game) == ["reb", "ast"]
