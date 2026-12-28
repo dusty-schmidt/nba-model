@@ -145,7 +145,8 @@ def _news(history, bet, res, seen):
 
 def _either_way(history, bet, res, stat, prices):
     """For the teammates who may still go either way, what the bet looks like if each plays and if he sits, with
-    everyone else as counted now: the ones that move it most, at most TOLD. The model counts no teammates for threes."""
+    everyone else as counted now: the ones that move it most, at most TOLD. The model counts no teammates for threes.
+    "value" says in which of the two the gap is enough; an old line has no value either way."""
     found, now = [], res["stats"][stat]
     for mate in res["open"]:
         other = now.get("other", {}).get(mate["pid"])
@@ -164,9 +165,9 @@ def _either_way(history, bet, res, stat, prices):
         sits = injuries.is_out(mate["word"])
         plays, out = ways[::-1] if sits else ways
         after, by = history.since(res["team"], res["next"]["date"], mate["pid"])
-        found.append({"name": mate["name"], "status": mate["word"], "after": after, "by": by, "counted": "out" if sits else "in",
+        found.append({"pid": mate["pid"], "name": mate["name"], "status": mate["word"], "after": after, "by": by, "counted": "out" if sits else "in",
                       "in": plays, "out": out, "value": {(True, True): "both", (True, False): "in", (False, True): "out",
-                                                         (False, False): None}[plays["value"], out["value"]]})
+                                                         (False, False): None}[plays["value"], out["value"]] if not bet["old"] else None})
     found.sort(key=lambda f: -abs(f["in"]["over"] - f["out"]["over"]))
     bet["ifs"], bet["ifs_more"] = found[:TOLD], max(0, len(found) - TOLD)
 

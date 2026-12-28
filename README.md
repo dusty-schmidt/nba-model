@@ -54,6 +54,8 @@ everything else.
 - **An old line is no pick.** When he or a teammate averaging 15+ minutes is ruled out, or cleared, after the line was
   saved, it stops counting as a pick until a newer line is saved. It stays under **All lines** and says who changed and
   between which two injury lists. If the change is undone, the line counts again. Picks already made are not touched.
+- The data behind the page (`/api/picks`) also says, for each line, what it is worth if a teammate in doubt plays and if he
+  sits (`ifs`), and which players in doubt have no DraftKings line while their teammates do (`no_line`). The page doesn't show them yet.
 - A pick is the same as on **Best bets**: value of 3 or more, on a line that isn't old. Points and threes show up only after
   **Update all lines**.
 

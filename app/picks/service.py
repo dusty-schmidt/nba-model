@@ -7,7 +7,7 @@ and how lines moved with it; the update itself is app/bets' own. It only reads.
 """
 from app import names, store
 from app.archetypes import service as archetypes
-from app.bets import feed
+from app.bets import feed, unlined
 from app.bets import service as bets
 from app.config import settings
 from app.matchups import service as matchups
@@ -190,7 +190,7 @@ def upcoming():
     con = store.connect()
     abbrev, people = names.teams(con), names.players(con)
     season = con.execute("select max(season) from game_logs where source='official'").fetchone()[0]
-    rows, updated, injuries_as_of = [], dict.fromkeys(bets.STATS), None
+    rows, updated, injuries_as_of, no_line = [], dict.fromkeys(bets.STATS), None, []
     for night in feed.nights(con):
         for stat in bets.STATS:
             found, some = _night(con, stat, night, abbrev, people)
@@ -198,6 +198,11 @@ def upcoming():
             if some:
                 updated[stat] = max(filter(None, (updated[stat], found["as_of"])))
             injuries_as_of = injuries_as_of or found["injuries_as_of"]
+        no_line += unlined.regulars(con, night)
+    without = {(n["event"], n["pid"]) for n in no_line}
+    for r in rows:
+        for mate in r["ifs"]:
+            mate["no_line"] = (r["event"], mate["pid"]) in without
     _versus(con, rows, season)
     logs = _logs(con, {r["pid"] for r in rows if r["pid"]})
     for r in rows:
@@ -209,4 +214,5 @@ def upcoming():
         r["recent"] = [{k: g[k] for k in ("date", "opp", "ha", "value")} for g in games[:10]]
     rows.sort(key=lambda r: (r["tip"], r["event"], -max((s.get("gap", -1) for s in r["sides"].values()), default=-1)))
     return {"now": feed.stamp(feed.now()), "season": season, "value": bets.VALUE, "updated": updated,
-            "update": update(con), "injuries_as_of": injuries_as_of, "rows": rows}
+            "update": update(con), "injuries_as_of": injuries_as_of,
+            "no_line": no_line, "rows": rows}

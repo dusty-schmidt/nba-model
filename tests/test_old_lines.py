@@ -28,7 +28,6 @@ def night(league, monkeypatch):  # noqa: F811
     league.commit()
     monkeypatch.setattr(projections, "train", lambda con: {
         "models": {}, "with_out": {}, "missing": absences.Absences(con), "spread": {}})
-    monkeypatch.setattr(injuries, "now", feed.now)
 
     class Night:
         clock, con = NOW - timedelta(hours=3), league
@@ -58,6 +57,7 @@ def night(league, monkeypatch):  # noqa: F811
 
     here = Night()
     monkeypatch.setattr(feed, "now", lambda: here.clock)
+    monkeypatch.setattr(injuries, "now", lambda: here.clock)
     monkeypatch.setattr(injuries, "_get", lambda: (_ for _ in ()).throw(OSError("no network in tests")))
     return here
 
