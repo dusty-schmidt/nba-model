@@ -19,3 +19,39 @@ The newest list saved by then is used whatever its age, because the live app wou
    replayed projection when saved against the one at the start. Threes left out: their model counts no teammates.
 6. **Uncertainty**: games resampled 10,000 times, whole games at a time. Differences in win rate, and in win rate less what the price needs. Smallest difference three nights can show: 2.8 standard errors (80% chance, 5% two-sided).
    Nights needed for 5 points: three times the square of that over 5.
+
+# Results (2026-12-28)
+
+All tables: `injury_rules_tables.txt` (`python -m research.injury_rules_tables <work folder>` after the replay). The replay gives the saved picks back: same side on all 544, median difference in chance 0.000, mean 0.005.
+
+**In short.** Three nights can't say whether the old-line rule or the both-ways split picks winners; nothing in them says that they do. Projections were closer to the result after the news than before it, unproven on three nights,
+but proven on two seasons of injury reports, where counting listed absences beats ignoring them.
+
+| value picks | picks | won-lost | sat out | units | won | model expected | price needed |
+|---|---|---|---|---|---|---|---|
+| all, as saved | 544 | 283-245 | 16 | +1.0 | 53.6% | 62.2% | 53.5% |
+| kept | 361 | 192-169 | 0 | -2.8 | 53.2% | 62.3% | 53.6% |
+| went old, all | 183 | 91-76 | 16 | +3.8 | 54.5% | 62.0% | 53.2% |
+| went old, never a newer line (removed) | 50 | 19-15 | 16 | +1.2 | 55.9% | 60.8% | 53.9% |
+| went old, newer line, as first saved | 133 | 72-61 | 0 | +2.7 | 54.1% | 62.4% | 53.1% |
+| of those, still value: on the newer line | 90 | 46-44 | 0 | -3.0 | 51.1% | 62.9% | 53.3% |
+| the same picks under the rule (kept and still value) | 451 | 238-213 | 0 | -5.8 | 52.8% | 62.4% | 53.5% |
+| teammate in doubt | 131 | 68-55 | 8 | +4.8 | 55.3% | 63.4% | 53.1% |
+| nobody in doubt | 333 | 171-156 | 6 | -9.0 | 52.3% | 62.1% | 53.6% |
+| value both ways | 90 | 48-37 | 5 | +5.5 | 56.5% | 65.3% | 53.1% |
+| only if he plays | 37 | 18-17 | 2 | -1.3 | 51.4% | 59.0% | 53.0% |
+
+- **Kept less went old:** -1.3 points of win rate [-16.3, +11.9]. Three nights could show a gap of about 20 points; 5 points would take about 48 nights like these. Nobody less somebody in doubt: -3.0 [-16.9, +10.6], about 45 nights.
+  Both ways less only if he plays: +5.0 [-17.1, +27.0], about 118 nights. The same picks under the rule less as saved: -0.8 [-2.7, +0.9].
+- **What the rule did for certain:** all 16 picks on players who then sat were among the removed. Such bets are returned, so this saves no units.
+- **Only if he sits** can't happen on a saved pick here: every one of these teammates was Day-To-Day, counted as playing.
+- **Projections:** 246 saved lines in 16 games had a teammate change. Average error 2.650 before the news, 2.602 after: better by 0.048 [-0.044, +0.161]. Assists alone are clear of zero (+0.071 [+0.026, +0.127]), one of eight looks.
+- **Two seasons** (`teammates.md` on branch `teammate-out-test`: the league's report an hour before the start, 28,390 games of 15+ minute players): the live way of counting absences against ignoring them. Brier gain for points +0.00149 [+0.00075, +0.00225] in 2025-26 and
+  +0.00154 [+0.00054, +0.00251] in 2026-27; assists +0.00110 [+0.00053, +0.00171] and +0.00158 [+0.00072, +0.00247]; rebounds +0.00058 and +0.00055, neither clear of zero. Average error is clearly lower for all three in both seasons (points
+  by 0.065 and 0.077, 1.3% and 1.6%). Threes have no adjustment. No old sportsbook lines are saved, so this can't test the old-line rule.
+- **Not asked, but larger than any of this:** the model expected 62.2% and won 53.6%, what the price needed. What the app showed as value a second before each start went 238-251, -43.2 units, with the rule or without it (218-234, -41.6). Picks that were still value
+  then had gone 209-201 as saved; those that no longer were, 74-44. Found after looking, on three nights: a thing to watch, not a finding.
+- **The earlier count** (178 touched, 53-39; 355 untouched, 133-104) was made at 8:28 PM on December 27, with 196 picks unfinished. The same script on the full data gives 191 touched at some point, of which 8 changes were undone by the start: 183, 91-76, exactly
+  this replay's. The total grew from 533 to 544 because 11 more value picks were saved that evening.
+
+**Weak points.** Three nights and 25 games; many cuts of the same picks. The lists are ESPN's as saved, every 10 to 60 minutes. The picks were made by the versions live then, the rest is judged by today's.
