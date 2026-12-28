@@ -62,6 +62,15 @@ class History:
             self._known[team, day] = times, known
         return self._known[team, day]
 
+    def since(self, team, day, pid):
+        """(the last list on which his word was another, the first with the word he has now). The first is None if
+        he had it on every list read here, so that he has had it for longer."""
+        times, known = self._words(team, day)
+        k = len(known) - 1
+        while k > 0 and known[k - 1].get(pid) == known[-1].get(pid):
+            k -= 1
+        return (times[k - 1] if k else None, times[k]) if known else (None, None)
+
     def changes(self, team, day, players, since):
         """For each of the players whose word is not what it was at `since`: {"pid", "after", "was", "by", "now",
         "latest", "counts"}. "counts" says whether he went from counted as playing to counted as out, or back; then

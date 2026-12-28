@@ -278,7 +278,7 @@ def project_many(con, pids, stats=STATS, on=None):
                     "games": len(history), "log": history, "team": team,
                     "next": matchups.next_game(con, team, on) if team else None, "stats": {},
                     "injuries_as_of": None, "injuries_from": None, "status": status.get(pid),
-                    "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [], "mates": {},
+                    "joined": missing.games_with_team(pid) if missing else None, "out": [], "unsure": [], "mates": {}, "open": [],
                     "attended": missing.attendance(pid) if missing else []}
         if missing:
             out[pid]["mates"] = {p: names.get(p, str(p)) for p in missing.teammates(team) if p != pid}
@@ -292,6 +292,8 @@ def project_many(con, pids, stats=STATS, on=None):
                     team, {p for p, word in status.items() if injuries.is_out(word)}) if p != pid]
             out[pid]["unsure"] = [names.get(p, str(p)) for p in missing.regulars_among(
                 team, {p for p, word in status.items() if injuries.is_unsure(word)}, BIG_ROLE) if p != pid]
+            out[pid]["open"] = [{"pid": p, "name": names.get(p, str(p)), "word": status[p]} for p in missing.regulars_among(
+                team, {p for p, word in status.items() if injuries.is_open(word)}, absences.REGULAR) if p != pid]
     if not out:
         return out
     for stat in stats:
@@ -312,11 +314,12 @@ def project_many(con, pids, stats=STATS, on=None):
                     "pending": [] if injuries.is_out(r["status"]) else r["pending"]})[-1])
         rows = np.array(rows)
         means = expect(c, stat, rows).reshape(-1, 2).mean(1)
-        informed = means
+        informed, other = means, {}
         if listed and stat in c["with_out"]:
             gone = np.repeat([missing.upcoming(pid, stat, [o["pid"] for o in r["out"]])
                               for pid, r in out.items()], 2, axis=0)
             informed = expect(c, stat, rows, gone).reshape(-1, 2).mean(1)
+            other = _other_way(c, stat, rows, out)
         for (pid, r), plain, mean in zip(out.items(), means, informed):
             if not r["injuries_as_of"]:  # nothing known about this team's next game
                 mean = plain
@@ -324,7 +327,25 @@ def project_many(con, pids, stats=STATS, on=None):
             proj = max(float(mean) + shift, LEAST)
             r["stats"][stat] = {"proj": proj, "sd": spread(c["spread"].get(stat), proj),
                                 "shift": shift, "out_shift": float(mean - plain)}
+            if other.get(pid):  # the same model asked again with one teammate counted the other way
+                r["stats"][stat]["other"] = {p: {"proj": (x := max(m + shift, LEAST)), "sd": spread(c["spread"].get(stat), x)}
+                                             for p, m in other[pid].items()}
     return out
+
+
+def _other_way(c, stat, rows, out):
+    """{player: {teammate who may go either way: the projection's mean if he did the opposite of what is counted}}."""
+    asks = [(k, pid, o["pid"]) for k, (pid, r) in enumerate(out.items()) for o in r["open"]]
+    if not asks:
+        return {}
+    gone, found = [], collections.defaultdict(dict)
+    for _, pid, mate in asks:
+        counted = [o["pid"] for o in out[pid]["out"]]
+        gone += [c["missing"].upcoming(pid, stat, [p for p in counted if p != mate] if mate in counted else counted + [mate])] * 2
+    both = rows[[i for k, _, _ in asks for i in (2 * k, 2 * k + 1)]]
+    for (_, pid, mate), mean in zip(asks, expect(c, stat, both, np.array(gone)).reshape(-1, 2).mean(1)):
+        found[pid][mate] = float(mean)
+    return found
 
 
 def project(con, pid):
