@@ -8,7 +8,7 @@ services:
     env_file: [{path: .env, required: false}]
     environment:
       DATA_DIR: /srv/data  # inside the container; the host folder is mounted below
-    volumes: ["${DATA_DIR:-./data}:/srv/data"]  # .env's DATA_DIR: the live service's store
+    volumes: ["./data:/srv/data"]  # a copy (AGENTS.md, The data), never the live store
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s

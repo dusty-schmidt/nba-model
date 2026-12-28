@@ -1,7 +1,21 @@
-"""SQLite layer for the NBA model. Idempotent upserts, one db file."""
+"""SQLite layer for the NBA model. Idempotent upserts, one db file.
+
+The store is in WAL mode, so pages can read while a job saves. Before, each save had to find a moment when nobody
+was reading: on December 27, 2026 a few pages loading at once kept the closing job out for minutes, and waiting
+longer did not help. While it is open, `nba.db-wal` holds the newest rows: never copy `nba.db` alone, use backup()
+or `python -m app.store <folder>`, which makes a copy to develop on.
+"""
+import logging
+import shutil
 import sqlite3
+import sys
+import time
+from pathlib import Path
 
 from app.config import settings
+
+log = logging.getLogger(__name__)
+WAIT = 30  # seconds a save waits for another one
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS players (
@@ -157,9 +171,56 @@ def db_path():
     return settings.data_dir / "nba.db"
 
 
+def wal_is_safe():
+    """Whether this SQLite has the fix for a rare bug that can damage a WAL store (sqlite.org/wal.html, 11)."""
+    v = sqlite3.sqlite_version_info
+    return v >= (3, 51, 3) or (3, 50, 7) <= v < (3, 51) or (3, 44, 6) <= v < (3, 45)
+
+
+def _let_readers_be(con):
+    """Put the store in WAL mode, once; the file remembers it. That needs a moment without readers, so if there
+    is none the next connection tries again."""
+    if con.execute("pragma journal_mode").fetchone()[0] == "wal" or not wal_is_safe():
+        return
+    try:
+        con.execute("pragma journal_mode=wal").fetchone()
+    except sqlite3.OperationalError as error:
+        log.info("the store is in use, so it stays in its old mode for now: %s", error)
+
+
+def copy(target, source=None):
+    """A whole copy of the store as one file, safe to take while it is in use."""
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    part = target.with_suffix(".part")
+    part.unlink(missing_ok=True)
+    source, new = source or connect(), sqlite3.connect(part)
+    try:
+        source.backup(new)
+        new.execute("pragma journal_mode=delete")  # so that the copy is a single file
+        if (found := new.execute("pragma quick_check").fetchone()[0]) != "ok":
+            raise sqlite3.DatabaseError(f"the copy of the store is damaged: {found}")
+    finally:
+        new.close()
+        source.close()
+    part.replace(target)
+    return target
+
+
+def backup():
+    """Refresh backups/hourly.db if it is an hour old: the hourly backup of the computer reads files one by one,
+    so its nba.db may not fit its nba.db-wal. Restore from this copy."""
+    target = settings.data_dir / "backups" / "hourly.db"
+    if target.exists() and time.time() - target.stat().st_mtime < 55 * 60:
+        return None
+    return copy(target)
+
+
 def connect():
     settings.data_dir.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(db_path())
+    con = sqlite3.connect(db_path(), timeout=min(WAIT, 1))
+    _let_readers_be(con)
+    con.execute(f"pragma busy_timeout={int(WAIT * 1000)}")
     cols = [r[1] for r in con.execute("PRAGMA table_info(game_logs)").fetchall()]
     if cols and "source" not in cols:
         # migrate pre-source table: rebuild with new schema, keep espn rows
@@ -231,3 +292,13 @@ def upsert_team_game(con, row):
         f"ON CONFLICT(team_id,game_id) DO UPDATE SET {upd}",
         [row[c] for c in cols],
     )
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m app.store <folder>   copy the live store there, to develop on")
+    folder, live = Path(sys.argv[1]).resolve(), settings.live_dir.resolve()
+    if folder == live:
+        sys.exit("that is the live store itself")
+    print(copy(folder / "nba.db", sqlite3.connect(f"file:{live / 'nba.db'}?mode=ro", uri=True)))
+    shutil.copy(live / "archetypes_2025.json", folder)

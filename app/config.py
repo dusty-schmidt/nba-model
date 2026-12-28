@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     # The SQLite store, the archetype meta, the raw pull cache and the browser profile (never in git).
     data_dir: Path = ROOT / "data"
+    # The live service's own folder. Only its container may serve it; a dev server that is pointed at it stops.
+    live_dir: Path = Path.home() / "lab/services/nba-model/data"
     # The Odds API key, for the Best bets lines (live: from ~/lab/secrets/odds-api.env). Empty: no lines.
     odds_api_key: str = ""
     # Which lines are saved just before each game: off, all, value, mixed or budget (app/bets/closing.py),

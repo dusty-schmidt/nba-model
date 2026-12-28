@@ -5,6 +5,7 @@ is the odds feed's, which is free to ask and follows delays: on December 25 and 
 minutes after the listed time, but within 5 of the feed's last word. Each save costs a credit a stat, so a stat
 with a copy from the last few minutes is not asked for again, a failed save gets one more try (none if it was
 charged), and nothing is spent below `credits_floor`. prop_closing says which copy is each stat's closing one.
+Lines that were paid for but could not be stored wait in a file for the next run (feed.py).
 
 `closing_lines` in app/config.py chooses what is saved:
   off      nothing; the watcher takes its rebounds and assists copy within 20 minutes of the start instead
@@ -16,10 +17,11 @@ charged), and nothing is spent below `credits_floor`. prop_closing says which co
 Usage: python -m app.bets.closing
 """
 import signal
+import sqlite3
 import sys
 from datetime import datetime, timedelta
 
-from app import store
+from app import jobs, store
 from app.bets import feed, watch
 from app.bets.service import STATS, VALUE
 from app.config import settings
@@ -67,8 +69,9 @@ def _chosen(con, game):
 
 
 def _charged(con, tried_at, before, left):
-    """Whether credits have gone since a failed try that no save accounts for: it was paid for."""
-    known = con.execute("select coalesce(sum(games), 0) from prop_fetches where fetched_at >= ?",
+    """Whether credits have gone since a failed try that no save accounts for: it was paid for. A save in the same
+    second may be from before the try, so it is not counted: better no second try than paying twice."""
+    known = con.execute("select coalesce(sum(games), 0) from prop_fetches where fetched_at > ?",
                         (tried_at,)).fetchone()[0]
     return before - left > known
 
@@ -92,34 +95,33 @@ def _to_save(con, game, left):
 
 
 def _mark(con, game, stats, **values):
-    """Write down what is now known of these stats' closing copies."""
-    for stat in stats:
-        con.execute("insert or ignore into prop_closing (event_id, stat, night) values (?,?,?)",
-                    (game["id"], stat, feed.game_date(game["commence_time"])))
-        con.execute(f"update prop_closing set expected=?, {', '.join(f'{k}=?' for k in values)} "
-                    "where event_id=? and stat=?", (game["commence_time"], *values.values(), game["id"], stat))
-    con.commit()
+    """Write down what is now known of these stats' closing copies, for all of them or none. With tried_at, it
+    counts as one more try."""
+    more = "tries=tries+1, " if "tried_at" in values else ""
+    with con:
+        for stat in stats:
+            con.execute("insert or ignore into prop_closing (event_id, stat, night) values (?,?,?)",
+                        (game["id"], stat, feed.game_date(game["commence_time"])))
+            con.execute(f"update prop_closing set {more}expected=?, {', '.join(f'{k}=?' for k in values)} "
+                        "where event_id=? and stat=?", (game["commence_time"], *values.values(), game["id"], stat))
 
 
 def _try(con, game, stats, left):
     """Pay for one copy. Returns the stats that had lines."""
-    at = feed.stamp(feed.now())
-    for stat in stats:  # written before asking, so that a crash cannot lead to paying again and again
-        tries = con.execute("select tries from prop_closing where event_id=? and stat=?", (game["id"], stat)).fetchone()
-        _mark(con, game, [stat], tries=(tries[0] if tries else 0) + 1, tried_at=at, left_before=left)
-    had = feed.save(con, game, stats, "closing")
-    newest = con.execute("select max(fetched_at) from prop_lines where event_id=?", (game["id"],)).fetchone()[0]
-    _mark(con, game, had, closed_at=newest, paid=1)
-    return had
+    # Written before asking, so that a crash cannot lead to paying again and again.
+    _mark(con, game, stats, tried_at=feed.stamp(feed.now()), left_before=left)
+    return feed.save(con, game, stats, "closing")  # which also marks them as closed
 
 
 def run(con):
-    """Save the closing lines of every game about to start. Returns 1 if something failed."""
+    """Save the closing lines of every game about to start."""
     if settings.closing_lines not in MODES:
         sys.exit(f"closing_lines must be one of {', '.join(MODES)}")
+    stored = feed.store_held(con)
     if settings.closing_lines == "off" or not _near(con):
-        return 0
-    failed = 0
+        if stored:
+            watch.keep_picks(con)
+        return
     games, left = feed.events(con)
     for game in games:
         if left is None or _start(game) - feed.now() > BEFORE:  # an unknown balance is not spent from
@@ -130,25 +132,19 @@ def run(con):
         title = f"{game['away_team']} @ {game['home_team']}, due {game['commence_time']}"
         try:
             had = _try(con, game, stats, left)
-        except feed.FeedError as error:
-            print(f"no closing lines for {title}: {error}", file=sys.stderr)
-            failed = 1
+        except (feed.FeedError, sqlite3.OperationalError) as error:
+            jobs.failed(f"no closing lines for {title}: {error}")
             continue
         left -= len(had)
         print(f"closing lines: {title}: {', '.join(sorted(had)) or 'none up'}; about {left} credits left", flush=True)
-    return watch.keep_picks(con) or failed
+    watch.keep_picks(con)
 
 
-def main():
-    if not settings.odds_api_key:
-        return 0
-    try:
-        return run(store.connect())
-    except feed.FeedError as error:
-        print(error, file=sys.stderr)
-        return 1
+def work():
+    if settings.odds_api_key:
+        run(store.connect())
 
 
 if __name__ == "__main__":
     signal.alarm(110)  # done before the next run; the timer can only stop `docker exec`, not this
-    sys.exit(main())
+    sys.exit(jobs.run("closing", work))

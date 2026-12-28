@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from app import jobs
 from app.bets import feed, service, watch
 from app.projections import service as projections
 from tests.test_bets import NOW, event, league, odds, player, quiet, web  # noqa: F401
@@ -100,7 +101,7 @@ def test_games_far_off_are_not_asked_about(league, slate):
 
 def test_no_key_does_nothing(league, slate, monkeypatch):
     monkeypatch.setattr(watch.settings, "odds_api_key", "")
-    assert watch.main() == 0 and slate.asked == []
+    assert jobs.run("watch", watch.work) == 0 and slate.asked == []
 
 
 def test_a_night_can_be_picked_while_tonights_games_are_still_to_start(league, client, slate):
@@ -139,7 +140,7 @@ def test_the_watcher_leaves_the_fitting_to_the_dashboard(league, slate, client, 
     monkeypatch.setattr(projections, "train", lambda con: pytest.fail("fitted in the watcher"))
     asked = []
     monkeypatch.setattr(watch, "keep_picks", lambda con: asked.append(service.unkept(con)) or 0)
-    assert watch.main() == 0
+    assert jobs.run("watch", watch.work) == 0
     assert asked == [[("ast", "2026-01-21"), ("reb", "2026-01-21")]]
 
 
@@ -149,7 +150,7 @@ def test_picks_missed_by_one_run_are_kept_by_the_next(league, slate, client, mon
     watch.run(league)
     monkeypatch.setattr(watch, "DASHBOARD", "http://localhost:9/none")
     monkeypatch.setattr(watch.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
-    assert watch.keep_picks(league) == 1 and picks() == []
+    assert jobs.run("watch", lambda: watch.keep_picks(league)) == 1 and picks() == []
     monkeypatch.setattr(feed, "now", lambda: NOW + timedelta(minutes=10))
     assert client.post("/api/bets/keep").json() == {"ok": True}
     assert picks() == [("ast", 9.5, feed.stamp(NOW)), ("reb", 9.5, feed.stamp(NOW))]
