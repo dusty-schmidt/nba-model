@@ -94,6 +94,25 @@ CREATE TABLE IF NOT EXISTS injury_requests (
     report TEXT NOT NULL,
     code INTEGER
 );
+-- The same for ESPN's list.
+CREATE TABLE IF NOT EXISTS espn_requests (
+    asked_at TEXT PRIMARY KEY,
+    code INTEGER
+);
+-- Each time a player's word changed on a source's list: saved_at is the first list with it, `after` the last without
+-- (empty when his team had not filed for this game before), and listed_at the source's own time: ESPN's for his entry,
+-- the report's for the NBA's. An empty was or now: not on the list. Each source against itself; about() has who counts.
+CREATE TABLE IF NOT EXISTS injury_changes (
+    saved_at TEXT NOT NULL,
+    after TEXT,
+    source TEXT NOT NULL,
+    listed_at TEXT,
+    team TEXT NOT NULL,
+    player TEXT NOT NULL,
+    was TEXT,
+    now TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_injury_changes ON injury_changes(saved_at);
 CREATE TABLE IF NOT EXISTS prop_fetches (
     fetched_at TEXT NOT NULL,
     stat TEXT NOT NULL,

@@ -16,11 +16,7 @@ ENOUGH = 4  # teammates with a line, or the book hasn't put the team up yet
 def regulars(con, night):
     """[{"event", "pid", "name", "team", "minutes", "status", "mates", "as_of"}], most minutes first. "mates" is how
     many teammates have a line and "as_of" when the game's lines were last saved. Empty without a fresh injury list."""
-    missing, listed = projections.train(con)["missing"], injuries.current(con)
-    if not missing or not listed:
-        return []
     abbrev, people = names.teams(con), names.players(con)
-    called = dict(con.execute("select espn_id, name from players"))
     games = collections.defaultdict(lambda: (set(), set(), set()))  # event -> its teams, players with a line, save times
     for stat in feed.MARKETS:
         for event, seen, _, home, away, name, *_ in feed.current(con, stat, night)[1]:
@@ -28,7 +24,12 @@ def regulars(con, night):
             teams.update(abbrev.get(side.split()[-1]) for side in (home, away))
             lined.update(people.get(names.plain(name), ()))
             times.add(seen)
-    found = []
+    if not games:  # before the models: fitting them takes seconds after a restart
+        return []
+    missing, listed = projections.train(con)["missing"], injuries.current(con)
+    if not missing or not listed:
+        return []
+    found, called = [], dict(con.execute("select espn_id, name from players"))
     for event, (teams, lined, times) in games.items():
         for team in filter(None, teams):
             known = injuries.about(listed, team, night)

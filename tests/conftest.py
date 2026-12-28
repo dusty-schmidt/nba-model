@@ -19,7 +19,6 @@ def no_injury_list(monkeypatch):
 
     monkeypatch.setattr(injuries, "_get", unreachable)
     monkeypatch.setattr(injuries.official, "_get", lambda url: unreachable())
-    injuries._failed.clear()
     monkeypatch.setattr(gamelines, "_get", lambda night: unreachable())
     gamelines._failed.clear()
     feed._done.clear()

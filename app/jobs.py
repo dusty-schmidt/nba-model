@@ -4,6 +4,7 @@ import contextlib
 import json
 import sys
 import traceback
+from datetime import timedelta
 
 from app.bets import feed
 from app.config import settings
@@ -30,6 +31,12 @@ def state(name):
         return json.loads(_path(name).read_text())
     except (OSError, ValueError):
         return {"started": None, "last": None, "ok": None, "failed": []}
+
+
+def running(name, longest=timedelta(minutes=2)):
+    """Whether the job is at work now. One killed midway never says it finished, so after `longest` it isn't."""
+    started = state(name)["started"]
+    return bool(started) and started > feed.stamp(feed.now() - longest)
 
 
 def _write(name, now):

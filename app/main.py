@@ -1,6 +1,6 @@
 """The service: one FastAPI app, a health check, each feature's routes, and the dashboard page."""
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 from typing import Literal
 
@@ -15,6 +15,8 @@ from app.bets.router import router as bets_router
 from app.config import settings
 from app.gamelines.router import router as gamelines_router
 from app.hits.router import router as hits_router
+from app.injuries import watch as injury_watch
+from app.injuries.router import router as injuries_router
 from app.matchups.router import router as matchups_router
 from app.picks.router import router as picks_router
 from app.players.router import router as players_router
@@ -35,7 +37,8 @@ async def lifespan(app):
     if settings.data_dir.resolve() == settings.live_dir.resolve():  # inside its container it is /srv/data
         raise RuntimeError(f"{settings.data_dir} is the live store. Copy it with `uv run python -m app.store data`, "
                            "then start with DATA_DIR=data")
-    yield
+    with injury_watch.running() if settings.news_check else nullcontext():
+        yield
 
 
 app = FastAPI(title=settings.app_name, lifespan=lifespan)
@@ -47,6 +50,7 @@ app.include_router(projections_router)
 app.include_router(hits_router)
 app.include_router(matchups_router)
 app.include_router(bets_router)
+app.include_router(injuries_router)
 app.include_router(gamelines_router)
 app.include_router(archetypes_router)
 

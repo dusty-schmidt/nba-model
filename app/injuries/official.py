@@ -52,6 +52,11 @@ def _out_by(now):
     return east.replace(minute=east.minute // 15 * 15, second=0, microsecond=0)
 
 
+def just_out(now):
+    """Whether the newest report came out in the last few minutes, so that asking now gives the shortest delay."""
+    return now - _out_by(now) < 2 * SETTLE
+
+
 def newest(con, now, backup=False):
     """Ask for the newest report: (when asked, its text), or None. Only in the hours before games, or at any time as
     the backup for ESPN. One request at most every AGAIN_AFTER, counting every process's, and none for the rest

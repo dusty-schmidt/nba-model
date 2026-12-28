@@ -8,5 +8,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 ENV PATH="/srv/.venv/bin:$PATH"
 RUN python -c "from app import store; assert store.wal_is_safe()"
+# The live service looks for injury news by itself; compose.yaml turns it off for a dev copy.
+ENV NEWS_CHECK=true
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
