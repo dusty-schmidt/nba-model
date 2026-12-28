@@ -243,3 +243,15 @@ def test_a_line_turning_old_never_drops_a_closing_save(night, monkeypatch):
     assert closing._chosen(night.con, game) == ["pts", "reb", "ast"]
     night.con.execute("delete from prop_picks")
     assert closing._chosen(night.con, game) == ["reb", "ast"]
+
+
+def test_the_picks_page_words_the_news_itself(night, client):
+    night.listed()
+    night.at(10)
+    night.line()
+    night.at(20)
+    night.listed(mate="Out")
+    (row,) = client.get("/api/picks").json()["rows"]
+    assert row["old"] and [c["name"] for c in row["news"]] == ["Austin Reaves"]
+    assert not any("line" in told for told in row["reasons"]) and "15 games of history" in row["reasons"]
+    assert row["old"] in night.bet()["reasons"]  # the other pages still get the whole sentence
