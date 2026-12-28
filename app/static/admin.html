@@ -151,17 +151,18 @@ $('#menu').onclick=e=>{const a=e.target.closest('a');if(a&&a.getAttribute('href'
 
 /* Results */
 async function loadResults(){try{const [d,l]=await Promise.all([get('/api/bets/score'),get('/api/admin/lines')]);$('#r-out').innerHTML='<div class="cols"><div>'+scorecard(d)+'</div><div>'+blind(d)+movement(l.moved)+'</div></div>'}catch(e){failed('#r-out',e)}}
-const dollars=(u,c)=>'<span class="'+(c===false?'':tone(u))+'">'+(u<0?'\u2212':u>0?'+':'')+'$'+Math.abs(10*u).toFixed(0)+'</span>';
+// A bettor's own profit or loss. A unit is one bet of the same size.
+const units=u=>{const v=+u.toFixed(1);return '<b class="'+tone(v)+'">'+signed(v)+'</b>'},result=u=>{const v=+u.toFixed(1);return (v>0?'Profit':v<0?'Loss':'Even')+': '+units(u)+' units'};
 function scorecard(d){
   const t=d.total,gone=d.excluded.reduce((s,x)=>s+x.n,0),wait=d.waiting?many(d.waiting,'pick')+(d.waiting===1?' is':' are')+' waiting for the game to finish.':'';
   const out=gone?more(many(gone,'pick')+' left out',d.excluded.map(x=>'<p class="small">'+day(x.night)+', '+esc(x.game)+': '+x.n+', '+esc(x.why)+'.</p>').join('')+note('Betting blind leaves out the same lines.')):'';
   if(!t.n)return '<h2>Scorecard</h2><p>No value picks scored yet. '+wait+'</p>'+out;
   // Luck alone moves the number of wins by up to about the square root of the picks, 19 times in 20.
   const ahead=t.won-t.needed,luck=Math.sqrt(t.n),say=Math.abs(ahead)<=luck?'Too close to tell yet: luck alone can move '+t.n+' picks by about '+Math.round(luck)+' wins either way.':ahead>0?'Better than luck usually explains.':'Worse than luck usually explains: do not bet these.';
-  const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),'<span class="'+tone(g.units)+'">'+signed(g.units)+'</span>']);
+  const row=(l,g)=>cells([l,'<b>'+g.won+'</b> of '+g.n,one(g.needed),one(g.expected),units(g.units)]);
   const group=(title,gs,name)=>part(title,5)+gs.map(g=>row(name(g.label),g)).join('');
   return '<h2>Scorecard</h2><p class="dim small">The model\'s value picks, at the first line saved.</p>'
-    +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'. $10 on each would be '+(t.units<0?'down':'up')+' <b class="'+tone(t.units)+'">$'+Math.abs(10*t.units).toFixed(0)+'</b>.</p><p class="dim">'+say+' '+wait+'</p>'
+    +'<p class="big">Won '+t.won+' of '+t.n+'</p><p>To break even it needed '+one(t.needed)+'.</p><p>'+result(t.units)+', with 1 unit on each.</p><p class="dim">'+say+' '+wait+'</p>'
     +more('By market, side and value',table(['','Won','Needed','Model','Units'],row('All',t)+group('By market',d.groups.stat,l=>cap(LONG[l]))+group('By side',d.groups.side,l=>cap(LONG[l]))+group('By value',d.groups.size,l=>l))
       +(d.lines.n?note('Whose odds were closer, over all '+d.lines.n+' lines (value or not): average miss '+d.lines.model_miss.toFixed(3)+' for the model, '+d.lines.book_miss.toFixed(3)+' for DraftKings. Lower is better.'):'')
       +note('Needed is how many wins the prices take to break even, Model is how many it expected. A unit is one bet of the same size.'+(d.returned?' '+many(d.returned,'pick')+(d.returned===1?' was':' were')+' returned: the player sat out or landed on the line.':'')+' Picks in the same game tend to win or lose together, so it takes a few hundred to judge.'))
@@ -169,12 +170,11 @@ function scorecard(d){
 // Made-up bettors: every over, every under, and the model's value picks that the line then moved toward.
 function blind(d){
   const by=Object.fromEntries(d.bettors.map(b=>[b.label,b])),over=by['every over'],under=by['every under'],mk=d.market;
-  const top='<h2>Betting blind</h2><p class="dim small">$10 on every over, on every under, or on the model\'s picks the market agreed with.</p>';
+  const top='<h2>Betting blind</h2><p class="dim small">1 unit on every over, on every under, on the model\'s picks, or on those the market agreed with. Each row is that bettor\'s own profit or loss.</p>';
   if(!over.bets)return top+'<p>Starts when the first games finish.</p>';
-  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),dollars(g.units)]);
-  const tab=rows=>table(['','W-L-ret','Won','Needed','$'],rows),gap=10*(under.units-over.units),three=['every over','every under',"model's picks"];
-  return top+'<p>'+(Math.abs(gap)<.5?'The two are level.':'Every '+(gap>0?'under':'over')+' is ahead by <b>$'+Math.abs(gap).toFixed(0)+'</b>.')+'</p>'
-    +tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
+  const share=(w,g)=>g.won+g.lost?pct(w/(g.won+g.lost)):'\u2013',row=(l,g)=>cells([esc(cap(l)),g.won+'-'+g.lost+'-'+g.returned,'<b>'+share(g.won,g)+'</b>',share(g.needed,g),units(g.units)]);
+  const tab=rows=>table(['','W-L-ret','Won','Needed','Units'],rows),three=['every over','every under',"model's picks"];
+  return top+tab(three.map(l=>row(l,by[l])).join('')+row(mk.label,mk)+part('Overs: the model against all',5)+row("model's overs",by["model's overs"])+row('every over',over)+part('Unders: the model against all',5)+row("model's unders",by["model's unders"])+row('every under',under))
     +more('By market',tab(over.stat.map(s=>part(cap(LONG[s.label]),5)+three.map(l=>[l,by[l].stat.find(x=>x.label===s.label)]).filter(x=>x[1]).map(x=>row(...x)).join('')).join('')))
     +more('Model + market',(mk.bets?tab(row('all',mk)+part('By market',5)+mk.stat.map(g=>row(LONG[g.label],g)).join('')+part('By side',5)+mk.side.map(g=>row(LONG[g.label],g)).join('')):'')
       +note('Bets only the model\'s value picks whose line then clearly moved toward the pick before the game: the number changed, or DraftKings\' own chance rose 3 points or more. It bets at the line and price after that move, not the first ones. '+mk.no_later+' of '+mk.picks+' value picks had no later line saved, so they could never qualify. Most are points and threes, which need another update before the games.'))
@@ -200,6 +200,17 @@ $('#l-night').onchange=()=>{if(U.step!=='busy')$('#got').innerHTML='';ask();late
 // The night's latest update again, for when it was made elsewhere or the page has been reloaded.
 async function latest(){const n=$('#l-night').value;$('#l-latest').innerHTML='';if(!n)return;
   try{const v=await get('/api/picks/moves?night='+n);if(n===$('#l-night').value&&v.at&&!$('#got').innerHTML)$('#l-latest').innerHTML=more('What your '+at(v.at)+' update changed',moved(v)||'<p>No model picks to compare.</p>')}catch(e){}}
+const JOBS={closing:['Closing lines',2],watch:['First lines and game lines',10],results:['Finished games',10]};
+function drawJobs(){
+  const now=Date.parse(L.now),mins=t=>(now-Date.parse(t))/6e4,bad=[];
+  const rows=Object.entries(JOBS).map(([k,[name,every]])=>{const j=L.jobs[k];
+    for(const f of j.failed)if(mins(f.at)<2880)bad.push([f.at,name,f.why]);
+    const f=j.failed[j.failed.length-1],late=!j.last||mins(j.last)>every*3+5,broken=f&&(!j.ok||f.at>j.ok);
+    return cells([name+'<small>Every '+every+' minutes. '+(j.last?'Last ran '+when(j.last):'Has not run yet')+'</small>',late?'<span class="warn">Not running</span>':broken?'<span class="warn">Failed</span>':'OK'])});
+  bad.sort((a,b)=>a[0]<b[0]?1:-1);
+  return '<h2>Timers</h2>'+(L.unsaved?'<p class="warn">Lines of '+many(L.unsaved,'game')+' are paid for but not stored yet. The next run tries again, at no cost.</p>':'')
+    +table(['Timer','Now'],rows.join(''))
+    +(bad.length?more(many(bad.length,'failure')+' in two days',bad.slice(0,20).map(([t,n,w])=>'<p><b>'+n+', '+when(t)+'.</b> '+esc(w)+'</p>').join('')):'')}
 function drawLines(){
   const a=L.automatic,l=L.last,left=L.nights[0].credits_left,list=s=>s.map(x=>STAT[x]).join(' and '),last=s=>s?'Last saved '+when(s.at)+'.':'None saved yet.';
   $('#l-top').innerHTML='<b class="big" style="color:var(--tx)">'+(left===null?'Credits left: not known yet this month':many(left,'credit')+' left')+'</b><br>They start again on the 1st. Your last update: '+(l.yours?when(l.yours.at):'none yet')+'. The odds feed was last asked '+(L.asked?when(L.asked):'never')+'.';
@@ -208,9 +219,10 @@ function drawLines(){
   $('#l-out').innerHTML='<h2>Saved by themselves</h2>'
     +'<p><b>First lines.</b> '+cap(list(a.first))+', when DraftKings posts them, up to two days ahead. Stops at '+a.first_floor+' credits. '+last(l.first)+'</p>'
     +'<p><b>Closing lines.</b> '+how[a.closing]+' Stops at '+a.closing_floor+' credits. '+last(l.closing)+'</p>'
-    +note('These times are when something was saved, not when the timers last ran: the app does not record that. An update of yours can go below both limits, and then the automatic saves stop.')
+    +note('An update of yours can go below both limits, and then the automatic saves stop.')+drawJobs()
     +'<h2>Where the credits went</h2>'+(L.days.length?table(['Day','You','First','Closing','Left'],L.days.map(d=>cells([day(d.day),n(d.yours),n(d.first),n(d.closing),d.left===null?'\u2013':d.left])).join('')):'<p>Nothing spent yet.</p>')
-    +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')}
+    +(L.saves.length?more('The last '+many(L.saves.length,'save'),table(['When','Used','Left'],L.saves.map(s=>cells([when(s.at)+'<small>'+KIND[s.kind]+': '+s.stats.map(x=>STAT[x]).join(', ')+', '+many(s.games,'game')+'</small>',s.used===null?'\u2013':s.used,s.left===null?'\u2013':s.left])).join(''))+note('Used is how far the balance fell since the save before it.')):'')
+    +(L.unmatched.length?'<h2>Injured players not recognised</h2><p class="warn">These names on the injury list match no player, or more than one, so they count as playing: '+esc(L.unmatched.map(u=>u.name+' ('+u.team+', '+u.status+')').join(', '))+'.</p>':'')}
 
 /* Games */
 let gseq=0;
@@ -232,13 +244,13 @@ function games(d){
     +note('Implied is what the spread and total say a team will score. The last two columns set it against the team\'s average this season and in its last 10, without overtime games. For information only: the model has no tested edge on spreads or totals.')}
 
 /* Players: the table. A view is a list of columns: [heading, value to sort by, how to show it (optional)]. */
-const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Value',-1]},season:null,night:null};
+const T={view:'avg',sort:{avg:['DK',-1],per36:['DK/min',-1],lines:['Player',1]},season:null,night:null};
 const BOX=[['Pts','pts'],['Reb','reb'],['Ast','ast'],['3pm','fg3m'],['Stl','stl'],['Blk','blk'],['TO','tov']],box=k=>BOX.map(([h,s])=>[h,r=>r[k]&&r[k][s],one]);
 const COLS={
   avg:[['G',r=>r.g],['Min',r=>r.min,one],['DK',r=>r.avg&&r.avg.dk,one],...box('avg')],
   per36:[['Min',r=>r.min,one],['DK/min',r=>r.dk_min,v=>v.toFixed(2)],['DK',r=>r.per36&&r.per36.dk,one],...box('per36')],
   lines:[['Line',r=>r.bet&&r.bet.line],['Proj',r=>r.bet?r.bet.proj:r.proj&&r.proj[$('#t-stat').value],one],
-    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')+(r.bet.notes.length?' <span class="warn">\u26a0</span>':'')],
+    ['Value',r=>r.bet&&r.bet.gap,(v,r)=>(v>=.03?'<b>':'<span class="dim">')+signed(100*v)+(v>=.03?'</b>':'</span>')],
     ['Pick',r=>r.bet&&r.bet.side,(v,r)=>'<span class="'+v+'">'+v+'</span> '+odds(r.bet.price)],['Model',r=>r.bet&&r.bet.chance,pct],['Needs',r=>r.bet&&r.bet.need,pct],
     ['Last 10',r=>r.bet&&r.bet.last10/Math.min(10,r.bet.games),(v,r)=>r.bet.last10+' of '+Math.min(10,r.bet.games)]]};
 const betsOn=pid=>T.night?Object.entries(T.night.lines).flatMap(([s,l])=>l.bets.filter(b=>b.pid===pid).map(b=>[s,b])):[];
@@ -272,7 +284,7 @@ function drawTable(){
   $('#t-box tbody').innerHTML=rows.map(r=>'<tr data-id="'+r.pid+'"><td><a href="#players/'+r.pid+'">'+esc(r.name)+'</a>'+(betsOn(r.pid).some(([,b])=>b.gap>=.03)?' <span title="Has a line with value">\u25cf</span>':'')+'<small>'+(r.team||'')+(r.opp?' '+where(r.ha,r.opp):'')+(r.status?', '+esc(r.status):'')+'</small></td>'
     +cols.slice(1).map(([,g,show])=>{const v=g(r);return '<td>'+(v==null?'<span class="dim">\u2013</span>':show?show(v,r):v)+'</td>'}).join('')+'</tr>').join('')||'<tr><td colspan="'+cols.length+'" class="dim">'+(T.season&&(T.night||!lines)?'No matches':'Loading')+'</td></tr>';
   $('#t-info').textContent=tableInfo(rows.length,few);
-  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'\u26a0 has a warning: open the player to read it.':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
+  $('#t-note').innerHTML=(T.night&&T.night.night?'\u25cf has a line on '+day(T.night.night)+' with value of 3 or more: one to look into, not a proven bet. ':'')+(lines?'':(T.view==='per36'?'Per 36 minutes, except DK/min. ':'')+'DK is DraftKings fantasy points. Players with under 5 games or 10 minutes a game only show when you search.');
   others(q,new Set(rows.map(r=>r.pid)))}
 // A search also finds players who are in the store but not in this table, such as those out all season.
 let oseq=0;
@@ -315,15 +327,15 @@ function playerGames(d){
     +(d.per36?'<h3>Per 36 minutes, '+seasonName(d.latest_season)+'</h3><div class="chips">'+Object.entries(d.per36).map(([k,x])=>'<span>'+k+' '+(x==null?'\u2013':x)+'</span>').join('')+'</div>':'')}
 function betCard(b,s){const n=Math.min(10,b.games);
   return '<div class="bet"><b><span class="'+b.side+'">'+cap(b.side)+' '+b.line+'</span> '+STAT[s]+' '+odds(b.price)+'</b>, value <b>'+signed(100*b.gap)+'</b><br><span class="dim">Model '+pct(b.chance)+', needs '+pct(b.need)+', projects '+b.proj+'. '+cap(b.side)+' in '+b.last10+' of last '+n+(b.games>10?', '+b.last20+' of last '+b.games:'')+'.'
-    +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+b.notes.map(t=>'<br><span class="warn">\u26a0 '+esc(cap(t))+'</span>').join('')+'</div>'}
+    +(b.opened?' First seen at '+b.opened.line+(b.opened.price==null?'':' ('+odds(b.opened.price)+')')+', '+when(b.opened.at)+'.':'')+(b.out.length?' Teammates out: '+b.out.map(esc).join(', ')+'.':'')+'</span>'+'</div>'}
 async function drawNext(){
   const id=P.id,d=P.data,lines=betsOn(+id);
   if(!P.next){$('#p-out').innerHTML='<p class="dim">Working out the projection</p>';const got=await get('/api/prob/'+id).catch(e=>({error:e.message}));if(P.id!==id)return;P.next=got;if(P.tab!=='next')return}
-  const p=P.next,STATS=['minutes','pts','reb','ast','stl','blk','tov','fg3m'],warn=t=>'<p class="warn">\u26a0 '+esc(t)+'</p>';
-  let h=lines.length?'<h3>DraftKings lines, '+day(T.night.night)+'</h3>'+lines.map(([s,b])=>betCard(b,s)).join(''):'';
+  const p=P.next,STATS=['minutes','pts','reb','ast','stl','blk','tov','fg3m'],fact=t=>'<p>'+esc(t)+'.</p>';
+  let h=lines.length?'<h3>DraftKings lines, '+day(T.night.night)+'</h3>'+lines.map(([s,b])=>betCard(b,s)).join('')+[...new Set(lines.flatMap(([,b])=>b.reasons))].map(t=>'<p>'+esc(cap(t))+'.</p>').join(''):'';
   if(p.error)h+='<p>No projection: '+esc(p.error)+'.</p>';
   else{h+='<h3>Projection</h3><p>'+(p.next?day(p.next.date)+' '+where(p.next.ha,p.next.opp)+'.':'No game on the schedule: home and away averaged, no opponent.')+'</p>';
-    if(p.next)h+=(p.status?warn(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?warn('only '+many(p.joined,'game')+' since changing teams: their role may differ'):'')+'<p class="dim">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+'. '+p.injuries_from+', '+at(p.injuries_as_of)+'.')+'</p>';
+    if(p.next)h+=(p.status?fact(p.name+' is listed as '+p.status):'')+(p.joined!=null&&p.joined<=20?fact(many(p.joined,'game')+' since changing teams'):'')+'<p class="dim">'+(!p.injuries_as_of?'No current injury list, so absences are not counted.':(p.out.length?'Teammates out: '+p.out.map(o=>esc(o.name)+' ('+o.mins+' min)').join(', '):'No regular teammates out')+'. '+p.injuries_from+', '+at(p.injuries_as_of)+'.')+'</p>';
     for(const s of ORDER){const x=p.stats[s];if(!x)continue;h+='<h3>'+cap(STAT[s])+': '+x.proj+' \u00b1'+x.sd+'</h3>'+(x.opp_shift||x.out_shift?'<p class="dim small" style="padding:0">Includes '+[x.opp_shift&&signed(x.opp_shift,2)+' for the opponent',x.out_shift&&signed(x.out_shift,2)+' for who is out and back'].filter(Boolean).join(' and ')+'.</p>':'')+'<div class="chips">'+x.lines.map(l=>'<span>over '+l.line+': <b>'+pct(l.p)+'</b></span>').join('')+'</div>'}}
   h+=note('Tested month by month from 2025-26 on. The odds landed within about 2 points of what happened in nearly every range. Players listed as out are counted for points, rebounds and assists; limited minutes and late lineup news are not.');
   if(Object.keys(d.projection).length)h+=more('Plain average of the last 20 games',table(['Stat','Average','\u00b1','Games'],STATS.filter(s=>d.projection[s]).map(s=>cells([cap(STAT[s]||{minutes:'minutes',stl:'steals',blk:'blocks',tov:'turnovers'}[s]),d.projection[s].mean,d.projection[s].std,d.projection[s].n])).join('')));

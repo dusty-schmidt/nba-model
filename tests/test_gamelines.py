@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from app import store
+from app import jobs
 from app.bets import feed, watch
 from app.config import settings
 from app.gamelines import service
@@ -154,7 +155,7 @@ def test_a_bad_night_is_refused(client):
 def test_the_watcher_saves_them_with_no_odds_key(league, espn, monkeypatch):
     monkeypatch.setattr(settings, "odds_api_key", "")
     monkeypatch.setattr(service.matchups, "today", lambda: NIGHT)
-    assert watch.main() == 0
+    assert jobs.run("watch", watch.work) == 0
     assert league.execute("select night, total from game_lines").fetchall() == [(NIGHT, 220.5)]
 
 
@@ -162,4 +163,4 @@ def test_espn_failing_does_not_fail_the_watcher(league, espn, monkeypatch):
     monkeypatch.setattr(settings, "odds_api_key", "")
     monkeypatch.setattr(service.matchups, "today", lambda: NIGHT)
     espn.down = True
-    assert watch.main() == 0
+    assert jobs.run("watch", watch.work) == 0

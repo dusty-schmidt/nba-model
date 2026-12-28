@@ -29,7 +29,6 @@ summary::-webkit-details-marker{display:none}
 .hit small{font-weight:400;font-size:12px;color:var(--dim)}
 .strip{width:92px;height:28px;display:block}
 .tag{flex:none;font-size:12px;font-weight:650;line-height:1.5;border-radius:4px;padding:0 5px;margin-left:6px;background:var(--tx);color:var(--bg)}
-.warn{flex:none;font-size:13px;font-weight:400;color:var(--over);margin-left:6px}
 .more{padding:2px 0 16px;font-size:14px}
 .more p{padding-top:6px;max-width:70ch}
 .more b{font-weight:650}
@@ -111,8 +110,6 @@ function sideOf(r){
   const s=F.side==='both'?r.side||(r.sides.over?'over':'under'):F.side;
   return r.sides[s]?s:null}
 const rate=(r,s)=>{const h=r.hits[F.period];return h.games?h[s]/h.games:null};
-// The far-from-the-book warning is about the model's own side.
-const notes=(r,s)=>s===r.side?r.notes:r.notes.filter(n=>!n.startsWith('far from the book'));
 
 function pick(){
   const words=F.q.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim();
@@ -125,10 +122,9 @@ function pick(){
     if(+F.min&&!(rate(r,s)*100>=+F.min-1e-9&&rate(r,s)!==null))continue;
     out.push([r,s])}
   const gap=([r,s])=>r.sides[s].gap??-9,hit=([r,s])=>rate(r,s)??-1,tip=([r])=>Date.parse(r.tip);
-  const byGap=(a,b)=>gap(b)-gap(a);
-  const how={time:(a,b)=>tip(a)-tip(b)||a[0].event.localeCompare(b[0].event)||byGap(a,b),
-    stat:(a,b)=>ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat)||byGap(a,b),gap:byGap,
-    hit:(a,b)=>hit(b)-hit(a)||b[0].hits[F.period].games-a[0].hits[F.period].games||byGap(a,b)};
+  const byGap=(a,b)=>gap(b)-gap(a),byName=(a,b)=>tip(a)-tip(b)||a[0].event.localeCompare(b[0].event)||a[0].name.localeCompare(b[0].name)||ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat);
+  const how={time:byName,stat:(a,b)=>ORDER.indexOf(a[0].stat)-ORDER.indexOf(b[0].stat)||byName(a,b),gap:(a,b)=>byGap(a,b)||byName(a,b),
+    hit:(a,b)=>hit(b)-hit(a)||b[0].hits[F.period].games-a[0].hits[F.period].games||byName(a,b)};
   return out.sort(how[F.sort])}
 
 // Each game as a bar from the line, up for over and down for under, newest on the right. Coloured when this side won.
@@ -141,15 +137,15 @@ function strip(r,s){
     return '<rect x="'+(x0+i*w+w*.12).toFixed(1)+'" y="'+(d>0?16.5-h:17.5).toFixed(1)+'" width="'+(w*.76).toFixed(1)+'" height="'+h.toFixed(1)+'" fill="var(--'+(won?s:'miss')+')"/>'}).join('')+'</svg>'}
 
 function row([r,s]){
-  const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|'),warn=notes(r,s);
+  const p=r.sides[s],h=r.hits[F.period],key=[r.event,r.stat,r.name].join('|');
   const team=r.team?r.team+(r.team===r.home?' vs '+r.away:' at '+r.home):match(r);
   return '<details data-k="'+esc(key)+'"'+(open.has(key)?' open':'')+'><summary>'
-    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+(warn.length?'<span class="warn" title="'+esc(warn.join('; ').replace(': their role may differ',''))+'">\u26a0 '+warn.length+'</span>':'')+'</div>'
+    +'<div class="who"><b>'+esc(r.name)+'</b>'+(F.view==='all'&&r.pick&&s===r.side?'<span class="tag">Pick</span>':'')+'</div>'
     +'<div class="hit">'+(h.games?h[s]+'/'+h.games:'no games')+(h.push?' <small>'+h.push+' push</small>':'')+'</div>'
     +'<div class="bet"><span class="'+s+'">'+cap(s)+' '+r.line+'</span> '+STAT[r.stat]+' <span class="dim">'+odds(p.price)+'</span></div>'
     +strip(r,s)
     +'<div class="nums"><span class="game">'+esc(team)+(F.sort==='time'?'':', '+time(r.tip))+'</span>'+(p.gap===undefined?'<span>not rated</span><span></span>':'<span><i>Projects </i><b>'+r.proj.toFixed(1)+'</b></span><span><i>Value </i><b>'+points(p.gap)+'</b></span>')+'</div>'
-    +'</summary>'+more(r,s,p,h,warn)+'</details>'}
+    +'</summary>'+more(r,s,p)+'</details>'}
 
 // What the opponent allows players like this one, beside their league average.
 function versus(r){
@@ -167,14 +163,14 @@ function moves(r,s,p){
     +(p.move?'<b class="cue">'+(p.move==='same'?'Same as first saved':'Moved '+MOVE[p.move]+' the '+(mine?'pick':s))+'</b>':'')+'</div>'
     +(mine&&r.switched?'<p>The first pick was '+r.switched.side+' '+r.switched.line+'.</p>':'')}
 
-function more(r,s,p,h,warn){
+function more(r,s,p){
   const pct=x=>Math.round(100*x)+'%';
   return '<div class="more" style="--c:var(--'+s+')">'
     +(p.gap===undefined?'<p>Not rated: '+esc(r.why)+'.</p>':'<p>Model <b>'+pct(p.chance)+'</b>, needs '+pct(p.need)+' to break even.</p>')
     +moves(r,s,p)
     +versus(r)
     +(r.out.length?'<p>Teammates out: '+r.out.map(esc).join(', ')+'</p>':'')
-    +warn.map(n=>'<p class="over">\u26a0 '+esc(cap(n.replace(': their role may differ','')))+'</p>').join('')
+    +r.reasons.map(t=>'<p>'+esc(cap(t))+'.</p>').join('')
     +(r.recent.length?'<div class="last" tabindex="0" aria-label="Last '+r.recent.length+' games, newest first">'+r.recent.map(g=>'<div class="'+((s==='over'?g.value>r.line:g.value<r.line)?'won':'')+'"><b>'+g.value+'</b>'+(g.ha==='H'?'vs ':'at ')+esc(g.opp)+'<br>'+new Date(g.date+'T12:00').toLocaleDateString([],{month:'short',day:'numeric'})+'</div>').join('')+'</div>':'')+'</div>'}
 
 function empty(){

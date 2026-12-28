@@ -11,11 +11,12 @@ out, listed in held_players and looked for again each run, until ESPN or the dai
 Usage: python -m app.ingest.results
 """
 import signal
+import sqlite3
 import sys
 import urllib.request
 from datetime import date, timedelta
 
-from app import names, store
+from app import jobs, names, store
 from app.ingest import sdv_pull as sdv
 from app.matchups import service as matchups
 
@@ -146,20 +147,18 @@ def run(con):
     return added
 
 
-def main():
+def work():
     try:
-        added = run(store.connect())
-    except RuntimeError as error:
-        print(error, file=sys.stderr)
-        return 1
-    if added:
+        store.backup()
+    except (sqlite3.Error, OSError) as error:
+        jobs.failed(f"no fresh copy of the store for the backup: {error}")
+    if run(store.connect()):
         try:  # so the dashboard refits now, not when the owner opens it
             urllib.request.urlopen(DASHBOARD, timeout=120).read()
         except OSError:
             pass  # run by hand outside the container
-    return 0
 
 
 if __name__ == "__main__":
     signal.alarm(240)  # the timer gives up after 5 minutes, but can only stop `docker exec`, not this
-    sys.exit(main())
+    sys.exit(jobs.run("results", work))

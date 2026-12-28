@@ -32,9 +32,12 @@ everything else.
 - **Season / Last 10 / Last 5** sets which games the hit count covers. 6/10 means that side would have won 6 of 10 at
   the line shown. A player with fewer games shows how many there were. Landing exactly on the line counts as neither,
   and is shown as a push. The small bars are those games, newest on the right, up for over the line and down for under.
-- Filter by game, market, player or team, and lowest hit rate. Sort by game time, market, value or hit rate.
+- Filter by game, market, player or team, and lowest hit rate. Sort by game time (then player), market, value or hit rate.
 - Tap a player to open the line: the model's chance and what the price needs, where the line was **first saved** and
-  where it is **now** at that side's price, who is out, any warnings (counted by the yellow **⚠**) and the last 10 results.
+  where it is **now** at that side's price, who is out, and the last 10 results.
+- Some picks also say something the projection can't fully count, only when it is true: the player or a teammate averaging
+  20+ minutes is day-to-day (they are counted as playing), under 30 games of history, 20 games or fewer since joining the
+  team, the last 3 games' minutes well off the 10 before, or 3 or more of the last 10 games missed and back for 3 or fewer.
 - **First saved** is the first copy the app took of the line, not always DraftKings' own opening line. **Toward the pick**
   means the same bet now costs more: the line moved the pick's way, or at the same line its price got worse. With only one
   copy so far, it says so. If the model picked the other side on the first line, it says that too.
@@ -111,6 +114,8 @@ These are for information. The model has no tested edge on spreads or totals, an
 | under in 6 of last 10 | How often it would have won lately, at this line |
 | first seen at 10.5 | The first line the app saved. Here the line has since dropped toward the under |
 
+These show on the old dashboard only; **/picks** and **/admin** give plain facts instead (see above).
+
 | Warning | What to do |
 |---|---|
 | far from the book | Look for news first; the model is probably missing something |
@@ -149,7 +154,7 @@ all lines**.
 
 ### Betting blind
 
-Under the scorecard, two made-up bettors put $10 on every line saved: one always takes the over, one
+Under the scorecard, two made-up bettors put 1 unit (one bet of the same size) on every line saved: one always takes the over, one
 always the under. They show whether unders really do better, and whether the model adds anything. A third,
 **model + market**, bets only the model's value picks that DraftKings' line then moved toward.
 
@@ -158,7 +163,8 @@ always the under. They show whether unders really do better, and whether the mod
 - **W-L-ret** is won, lost and returned (sat out, or landed exactly on the line).
 - Compare **model's unders** with **every under**. If the model's don't win by more, it is only finding
   the lean toward unders, not better bets. The same goes for overs.
-- One of them beating the other is not a profit: look at the dollars, and at won against needed.
+- **Units** is each bettor's own profit or loss: +5.0 means up five bets. One bettor doing better than another is not a
+  profit, so the gap between them is never shown.
 - **model + market** waits for a clear move toward the pick: the number changed that way, or DraftKings' own
   chance of it (without its cut) rose 3 points or more. It bets at the line and price saved after the move, which
   are usually worse than the first ones, and keeps the bet if the line moves back. Only lines saved before the

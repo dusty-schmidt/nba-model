@@ -17,8 +17,9 @@ them), is in `research/README.md`. Read it before changing the model.
 - **The live dashboard is always on** at http://mothership:8100 (`~/lab/services/nba-model`): within
   5 minutes of a push to `main`, it runs the new commit if its tests pass, and keeps the last good
   one if they don't. So a push is a release; work in progress stays on a branch or unpushed.
-- A dev copy while you work: `uv run uvicorn app.main:app --reload --port 8101`, or
-  `docker compose up --build` (also :8101). The dashboard at `/`, API docs at `/docs`, health at
+- A dev copy while you work: `uv run python -m app.store data` (copies the live store), then
+  `DATA_DIR=data uv run uvicorn app.main:app --reload --port 8101`, or `docker compose up --build` (also :8101).
+  A server pointed at the live store refuses to start: pages read from more than one server the night the closing job was locked out (2026-12-27). The dashboard at `/`, API docs at `/docs`, health at
   `/health`.
 - Settings come from environment variables (`app/config.py`); `.env.example` lists them. Copy it
   to `.env` (never committed) to change them.
@@ -32,8 +33,9 @@ an interrupted pull resumes) and `chrome-profile/` (the browser profile that pas
 
 There is one copy, the live service's: `~/lab/services/nba-model/data` on mothership, backed up
 hourly with the rest of `/home/ds`. The desk clone's `.env` sets `DATA_DIR` to it, so pulls and
-research read and write the same store the dashboard shows. That means an archetype re-fit from
-a dev server changes the live dashboard too. The live service refits its models by itself when
+research read and write the same store the dashboard shows (dev servers use a copy).
+The store is in SQLite's WAL mode, so reading never stops a save: never copy or restore `nba.db` alone while
+it is in use (`app/store.py`); the results job keeps a whole copy in `backups/hourly.db`, the one to restore. The live service refits its models by itself when
 games are added, once, in the background and on four threads (`app/__init__.py`), while pages use the models from
 before. Only the dashboard's process fits them: a timer's job asks it over HTTP and never projects by itself; after changing stored rows by hand, run `docker restart nba-model-live`. Elsewhere (GOB's copy, a
 cloud session) `data/` starts empty.
@@ -69,6 +71,8 @@ or removing a feature touches one place.
   error answers as `{"error": "..."}`, which the dashboard shows.
 - `app/config.py`: settings from environment variables.
 - `app/store.py`: the SQLite store (schema and idempotent upserts), shared by every feature.
+- `app/jobs.py`: what each timed job last did and its failures (`data/jobs/<name>.json`), shown on `/admin`. A job
+  says what failed with `jobs.failed(...)` and goes on. Lines paid for while the store is locked wait in `data/unsaved/`.
 - `app/players/`: players and their cards (`/api/state`, `/api/players`, `/api/player/<id>`).
 - `app/table/`: the Players tab's sortable table: a season's averages, per-36 rates and DraftKings
   fantasy points (`/api/table?season=`), and one night's players, projections and stored lines
@@ -101,6 +105,9 @@ or removing a feature touches one place.
 - `app/archetypes/`: player roles by clustering (`/api/archetypes/...`); `service.py` is the model
   and its CLI.
 - `app/ingest/`: the data pulls (ESPN, NBA.com); run by the live service's timer or by hand, not by the service.
+- A line's `notes` (`/api/bets`) are the old dashboard's warnings, with "far from the book". `reasons` are what `/picks` and
+  `/admin` show: facts only, whatever the value (owner, 2026-12-27: no hedging, no far-from-the-book warning). Value is not
+  the default sort there, and the size of a gap is never shown as how good a bet is.
 - `app/picks/`: the daily page's data (`/api/picks`): every stored line for games still to start, from `app/bets`
   (which decides the picks), with both sides of each line now and when first saved, and hit counts for the season, last 10 and last 5.
   `matchups.versus` adds what the opponent allows the player's archetype beside its league average, for show only.
@@ -108,6 +115,8 @@ or removing a feature touches one place.
   "Update all lines" there posts to `app/bets`' own `/api/bets/refresh`, so there is one copy of the odds code. `/api/picks`
   gives the figures for its cost, and `/api/picks/moves?night=` says how the latest update moved the lines against kept picks.
 - `app/static/picks.html`: the daily page (`/picks`), one file, no build step. It drops a game at its start by the server's clock.
+- Betting results are shown in units (one flat bet), each bettor's own profit or loss, never the gap between two
+  bettors (owner, 2026-12-27: "up by $1,300" was a gap and read as a profit).
 - `app/static/admin.html`: the admin page (`/admin`), everything behind the picks, on the other features' own routes.
   `app/admin/` adds only `/api/admin/lines`: each night's cost, credits used (falls in the balance, never requests
   counted up), the automatic saves and line movement. It only reads.
