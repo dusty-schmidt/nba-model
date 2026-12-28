@@ -61,3 +61,11 @@ So **2b is looked at once 5,000 games are saved, and the rest once, after April 
 Not a test and passes nothing. On the replay of 2025-26 and 2026-27 (`replay.py`, 60 minute reports): actual less projected, by stat, for players averaging 15+ minutes whose
 team has a 28+ minute regular listed out, against games with no 15+ regular out, with intervals resampling dates. Split by whether it is his first game out or a later one,
 and by the teammate's own minutes (28+, 15 to 28). Shown for live and for E (15+ list).
+
+## Exploratory: teammates when a regular comes back from a long absence
+
+Not a test and passes nothing; it may change how candidate 3 is written, but only before its first scored night. Same replay and players. Games where a 15+ minute regular is back (on the report as
+not out, and he played none of the team's last game), grouped by how many team games he missed: 1 to 5, 6 to 10, 11 to 20. Actual less projected for his teammates by stat, for
+his first game back and for his second to fifth, against games with no 15+ regular out and none back within five. Expected if step 1's reading is right: about zero for 1 to 5, and
+below zero (projections too high) growing with the absence, in pts, reb and ast. Threes have no teammate adjustment, so there it shows the whole effect. Whether he really played is known only afterwards,
+so a listed-available player who then sat stays in: the replay sees what the app would have seen.
