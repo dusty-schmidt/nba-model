@@ -5,6 +5,7 @@ from app import store
 from app.bets import feed, watch
 from app.bets import service as bets
 from app.config import settings
+from app.injuries import service as injuries
 from app.picks import service as picks
 
 RECENT = 40  # saves listed one by one
@@ -58,5 +59,6 @@ def lines():
         "automatic": {"first": list(watch.STATS), "first_floor": settings.credits_floor + watch.KEEP_FOR_LAST,
                       "closing": settings.closing_lines, "closing_floor": settings.credits_floor,
                       "daily": settings.closing_daily},
+        "unmatched": injuries.unmatched(con),
         "moved": {stat: bets.moved(con, stat) for stat in bets.STATS},
         "days": _days(found), "saves": found[:-RECENT - 1:-1]}

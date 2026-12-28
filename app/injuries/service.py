@@ -103,5 +103,15 @@ def current(con):
     return {"as_of": last[0], "source": last[1], "teams": teams, "status": status}
 
 
+def unmatched(con):
+    """Who on the newest list could not be tied to one player, so counts as playing: [{"team", "name", "status"}].
+    Not those the store knows who have yet to play: nothing depends on them."""
+    people, known = names.players(con), {names.plain(name) for (name,) in con.execute("select name from players")}
+    return [{"team": team, "name": name, "status": word} for team, name, word in con.execute(
+        "select team, player, status from injury_lists where fetched_at=(select max(fetched_at) from injury_lists) "
+        "and status != ? order by team, player", (FILED,))
+        if len(people.get(names.plain(name), [])) > 1 or names.plain(name) not in known]
+
+
 def is_out(word):
     return (word or "").lower() in OUT

@@ -3,14 +3,24 @@ import collections
 import re
 import unicodedata
 
+# How a source writes a name -> how the store (NBA.com) has it, both as plain() gives them. ESPN's ids are its own
+# and the report has none, so names are all there is. Add one only after checking it is the same man.
+ALIASES = {
+    "alexandre sarr": "alex sarr",  # the injury report, October 2024
+    "carlton carrington": "bub carrington",  # the injury report, October 2024
+    "christopher cenac": "chris cenac",  # the injury report
+    "hansen yang": "yang hansen",  # the injury report
+    "ron holland": "ronald holland",  # DraftKings
+}
 SUFFIX = re.compile(r" (jr|sr|ii|iii|iv|v)$")
 
 
 def plain(name):
-    """A name without accents, punctuation, case or a suffix like Jr."""
+    """A name without accents, punctuation, case or a suffix like Jr., the way the store has it."""
     letters = (c for c in unicodedata.normalize("NFKD", name) if not unicodedata.combining(c))
     text = re.sub(r"[^a-z ]", "", "".join(letters).lower().replace("-", " "))
-    return SUFFIX.sub("", " ".join(text.split()))
+    text = SUFFIX.sub("", " ".join(text.split()))
+    return ALIASES.get(text, text)
 
 
 def players(con):
