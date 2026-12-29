@@ -230,7 +230,8 @@ feed.
 | Every 10 minutes | Saves each game's spread and total from ESPN if they changed, for the next two days |
 | Every 10 minutes | Adds each game that has finished, from ESPN's box score, and updates the projections |
 | 11 AM and 5 PM Eastern | Replaces last night's numbers with the NBA's official ones, checked against ESPN, so late stat corrections are included |
-| When you open a card | Gets ESPN's injury list if the last is over 10 minutes old. In the 8 hours before the first game and until the last one starts, also the NBA's own report, at most every 15 minutes: it comes first for each team that has filed. At other times that report is the backup if ESPN fails |
+| On days with games | Looks for injury news: every 5 minutes from 3 hours before the first game until the last one starts, every 30 minutes the rest of the day from 9 AM Eastern. The picks page has it when it next refreshes, within 3 minutes |
+| When you open a card | Gets ESPN's injury list if the last is over 10 minutes old and ESPN was not asked in the last 5. In the 8 hours before the first game and until the last one starts, also the NBA's own report, at most every 15 minutes: it comes first for each team that has filed. At other times that report is the backup if ESPN fails |
 | Every 5 minutes | Puts new code live if its tests pass |
 
 ## Credits

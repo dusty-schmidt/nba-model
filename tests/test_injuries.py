@@ -93,7 +93,7 @@ def test_a_teammate_in_doubt_is_projected_both_ways(cards, monkeypatch):
 def test_the_other_way_is_what_the_model_says_when_the_list_says_so(cards, monkeypatch):
     monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Doubtful")))
     doubtful = service.project(cards, MATE)["stats"]["pts"]
-    cards.execute("delete from injury_lists")
+    cards.executescript("delete from injury_lists; delete from espn_requests")
     monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Day-To-Day")))
     unsure = service.project(cards, MATE)["stats"]["pts"]
     assert doubtful["proj"] == pytest.approx(unsure["other"][STAR]["proj"])
@@ -292,7 +292,6 @@ def test_the_report_is_the_backup_at_any_hour(league, team, monkeypatch, game):
         team.execute("delete from game_lines")
     at(monkeypatch, hours=-7)
     assert boston(team, game)["source"] == "NBA.com" and boston(team, game)["status"][STAR] == "Out"
-    injuries._failed.clear()
     at(monkeypatch, hours=-7, minutes=14)
     assert boston(team, game)["source"] == "NBA.com" and len(league.asked) == 1
 
@@ -317,7 +316,6 @@ def test_the_host_is_asked_at_most_every_15_minutes_whoever_asks(league, team, m
     monkeypatch.setattr(injuries, "_get", lambda: espn(("Big Star", "Out")))
     for minutes in (0, 5, 14):
         at(monkeypatch, minutes=minutes)
-        injuries._failed.clear()  # as another process would have it
         injuries.fetch(team)
     assert league.asked == ["2026-01-20_04_45PM.pdf"]
     at(monkeypatch, minutes=15)

@@ -106,11 +106,15 @@ or removing a feature touches one place.
   credits. `game_lines` keeps a row each time a line changed; `watch.py` saves the next two days on its runs. For
   show only: `research/README.md` has what they are worth to the projections.
 - `app/injuries/`: the NBA's official report (`official.py`) for each team that has filed for today's game, ESPN's
-  list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched
-  when a card needs it and by the daily pull; every copy is kept, ESPN's in `injury_lists` and the reports in `injury_reports`. With neither, projections ignore
+  list for every other team and day; `about()` puts them together. A player only ESPN lists keeps its word. Fetched by
+  `watch.py` (a thread in the live app only, `NEWS_CHECK` in the `Dockerfile`: every 5 minutes from 3 hours before the first start to the
+  last, every 30 the rest of a game day from 9 AM Eastern), when a card finds the last over 10 minutes old, and by the daily pull; every copy is kept, ESPN's in `injury_lists` and the reports in `injury_reports`. With neither, projections ignore
   absences rather than guess. The report's host is asked at most once in 15 minutes by all processes together: on
   game days from 8 hours before the first start to the last, otherwise only when ESPN fails, and not again that day after a refusal
-  (`injury_requests` has every answer): don't loosen this, and don't retry around it. `history.py` says from the
+  (`injury_requests` has every answer): don't loosen this, and don't retry around it. ESPN's list is asked for at most once in
+  5 minutes by all together, less often after failures, and not for an hour after a refusal (`espn_requests`). `injury_changes` has each
+  change on either source with both times. `/api/news` reads saved data only and says when the newest one was saved for a team still to play (`at`), whose word
+  leads for each team, and how each source last answered. `/api/picks` has the newest of any team as `news`: a page is out of date when `at` is later. `history.py` says from the
   kept lists who changed after a moment. `bets.best` uses it to give each bet `old` (its line was saved before he or a 15+ minute
   teammate was ruled out or cleared) and `value` (enough of a gap, and not old). Pages go by `value`, never by the gap.
 - `app/names.py`: matching player and team names between sources.

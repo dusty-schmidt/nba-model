@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     closing_lines: str = "mixed"
     closing_daily: int = 12
     credits_floor: int = 60
+    # Look for injury news in the background (app/injuries/watch.py). Only the live image turns it on (Dockerfile):
+    # the limits on asking are kept in the store, so a copy with its own store would ask on top of them.
+    news_check: bool = False
     # Save nine more books' lines on pulls that DraftKings alone would cost as much for (app/bets/feed.py).
     more_books: bool = True
     # The Chromium the NBA.com pulls drive. Only some builds pass Akamai (see app/ingest/nba_official.py);

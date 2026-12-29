@@ -10,6 +10,7 @@ from app.archetypes import service as archetypes
 from app.bets import feed, unlined
 from app.bets import service as bets
 from app.config import settings
+from app.injuries import watch as injury_watch
 from app.matchups import service as matchups
 
 LAST = (10, 5)
@@ -194,6 +195,7 @@ def moves(night):
 def upcoming():
     """Every line for games still to start, soonest first, best value first within a game."""
     con = store.connect()
+    news = injury_watch.newest(con)  # read first: anything saved after this is news to the page
     abbrev, people = names.teams(con), names.players(con)
     season = con.execute("select max(season) from game_logs where source='official'").fetchone()[0]
     rows, updated, injuries_as_of, no_line = [], dict.fromkeys(bets.STATS), None, []
@@ -220,5 +222,5 @@ def upcoming():
         r["recent"] = [{k: g[k] for k in ("date", "opp", "ha", "value")} for g in games[:10]]
     rows.sort(key=lambda r: (r["tip"], r["event"], -max((s.get("gap", -1) for s in r["sides"].values()), default=-1)))
     return {"now": feed.stamp(feed.now()), "season": season, "value": bets.blend.VALUE, "updated": updated,
-            "update": update(con), "injuries_as_of": injuries_as_of,
+            "update": update(con), "injuries_as_of": injuries_as_of, "news": news,
             "no_line": no_line, "rows": rows}

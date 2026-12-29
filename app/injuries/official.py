@@ -19,7 +19,9 @@ URL = "https://ak-static.cms.nba.com/referee/injury/Injury-Report_{:%Y-%m-%d_%I_
 EASTERN = ZoneInfo("America/New_York")
 AGAIN_AFTER = timedelta(minutes=15)
 HOURS_BEFORE = timedelta(hours=8)
-SETTLE = timedelta(minutes=5)  # a report can appear a few minutes after the time in its name
+# Asked for this long after the time in its name. The quickest seen was up after 5.5 minutes, and how the host answers for
+# one that is not up yet has never been seen: a 403, which it gives for a name that doesn't exist, ends the day's requests.
+SETTLE = timedelta(minutes=10)
 REFUSED = (401, 403, 429)  # 403 may also be how it says "no such file"; taken as a refusal to be safe
 STATUS = r"Out|Doubtful|Questionable|Probable|Available"
 
@@ -52,6 +54,17 @@ def _out_by(now):
     return east.replace(minute=east.minute // 15 * 15, second=0, microsecond=0)
 
 
+def just_out(now):
+    """Whether the newest report could first be asked for in the last few minutes, so that asking now gives the shortest delay."""
+    return now - _out_by(now) < SETTLE + timedelta(minutes=5)
+
+
+def refused(con, now):
+    """Whether the host has refused today, which ends the requests until midnight Eastern."""
+    return bool(con.execute(f"select 1 from injury_requests where asked_at>=? and code in ({','.join(map(str, REFUSED))})",
+                            (_stamp(now.astimezone(EASTERN).replace(hour=0, minute=0, second=0)),)).fetchone())
+
+
 def newest(con, now, backup=False):
     """Ask for the newest report: (when asked, its text), or None. Only in the hours before games, or at any time as
     the backup for ESPN. One request at most every AGAIN_AFTER, counting every process's, and none for the rest
@@ -73,7 +86,8 @@ def newest(con, now, backup=False):
         code = 200
     except urllib.error.HTTPError as error:
         code = error.code
-        log.warning("the NBA's host answered %s for the report of %s", code, at)
+        # The kind of answer may tell a missing file (XML, in the ones seen) from a block (HTML, on the NBA's website).
+        log.warning("the NBA's host answered %s (%s) for the report of %s", code, (error.headers or {}).get("Content-Type"), at)
     except Exception as error:  # no answer, or not a report
         log.warning("no injury report from the NBA: %r", error)
     con.execute("update injury_requests set code=? where asked_at=?", (code, asked))

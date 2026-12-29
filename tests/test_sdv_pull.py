@@ -162,6 +162,7 @@ def test_the_schedule_is_replaced_on_every_pull(con, sources):
 def test_the_injury_list_is_kept_and_its_absence_does_not_stop_the_pull(con, monkeypatch, capsys):
     sdv.keep_injury_list(con)  # conftest: ESPN's list cannot be reached
     assert "no injury list kept" in capsys.readouterr().out
+    con.execute("delete from espn_requests")  # some minutes later
     monkeypatch.setattr(sdv.injuries, "_get", lambda: {"injuries": [{"displayName": "Denver", "injuries": [
         {"athlete": {"displayName": "Nikola Jokić"}, "status": "Out"}]}]})
     sdv.keep_injury_list(con)
