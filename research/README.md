@@ -25,6 +25,7 @@ and print their numbers; run any of them with `uv run python -m research.<name>`
 - `implied.py` — do game spreads and totals help? Assists perhaps; nothing worth shipping yet.
 - `fantasy.py` — fantasy points per minute and game-to-game volatility, by player.
 - `blend.py` — the model's chance mixed with DraftKings': method, results and when the weight may move are in `blend.md`.
+- `ranges.py` — a range of the player's own, or wider for unsteady minutes: no gain in the chances; method and results in `ranges.md`.
 - `validate.py` — ESPN vs official cross-check (68 shared games, 0 mismatches).
 
 The pulls that fill the store are in `app/ingest/`: `espn_client.py` + `pull_player.py` (ESPN),
@@ -326,6 +327,9 @@ ESPN's saved lists against the NBA's own reports, December 25 and 26: who was ca
 - ESPN's "Day-To-Day" covers anything from Available to Out on the league's report. Neither it nor Questionable is weighted: branch `gap-causes`, research/gaps.md.
 
 Rejected on evidence, do not rebuild:
+
+- **A range for each player, or for unsteady minutes** (2026-12-28, `ranges.md`). The chances at lines near a player's average did not get reliably
+  better on any stat; assists and threes got worse with a player's own range. It does describe the whole range of points and rebounds better.
 
 - **Quality tiers via efficiency.** Archetype explains 27% of TS% variance but
   only 8.6% of impact variance; corr(TS%, impact) = 0.27. Rim protectors lead
