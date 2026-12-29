@@ -59,7 +59,7 @@ shipped, plus is better, * the 95% interval excludes zero (2025-26 / 2026-27; re
 - **Nearest to passing:** rebounds with his own range (this season only, and no better than `level` over both) and threes with
   unsteady minutes (this season only, and worth 0.02%). With twelve tests, some would look good by luck.
 - **Players do differ, by less than it seems.** For points, the fifth called steadiest missed by 5.4 where the shipped range says 6.0; the
-  swingiest by 7.0 where it says 6.7. Most players' own ranges come out within 10% of the shipped one.
+  swingiest by 7.0 where it says 6.7. In about 80% of games his own range is within roughly 10% of the `level` one.
 - **His own range does describe points and rebounds better as a whole.** The log score improves for rebounds in both seasons (+0.0055* / +0.0047*) and
   for points (+0.0016* / +0.0019). The steadiest fifth's points landed in his own middle range 82% of the time (84% intended; the shipped
   range held 86%), the swingiest's 82% (83% intended; shipped 79%). That is not seen in the chances at lines near his average: his own
