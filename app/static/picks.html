@@ -273,7 +273,23 @@ function draw(){
       const all=list.filter(([x])=>(F.sort==='time'?x.event:x.stat)===group),n=all.length,what=F.view==='picks'?'pick':'line';
       html+='<h2>'+(F.sort==='time'?esc(match(r))+', '+time(r.tip):cap(STAT[r.stat]))+'<span>'+n+' '+what+(n===1?'':'s')+(F.sort==='time'?', saved '+time(all.map(([x])=>x.seen).sort()[0]):'')+'</span></h2>';last=group}
     html+=row(item)}
-  $('#list').innerHTML=html||'<div class="empty">'+empty()+'</div>'}
+  html=html||'<div class="empty">'+empty()+'</div>';
+  if(html!==draw.html)$('#list').innerHTML=draw.html=html}
+
+// Draw after a load, when nobody tapped anything: what is being read stays where it is on the screen.
+function redraw(){
+  const list=$('#list'),rows=()=>[...list.querySelectorAll('details')],top=d=>d.getBoundingClientRect().top,
+    seen=rows().filter(d=>{const b=d.getBoundingClientRect();return b.bottom>0&&b.top<innerHeight}),read=seen.filter(d=>d.open),
+    // Rows to hold on to, the best first: an opened pick, else the first in view. Near the top of the page, none.
+    hold=[...read,...(read.length||list.getBoundingClientRect().top<0?seen:[])].map(d=>[d.dataset.k,top(d)]),
+    focus=document.activeElement?.closest?.('#list details')?.dataset.k,
+    along=new Map(read.map(d=>[d.dataset.k,d.querySelector('.last')?.scrollLeft]));
+  draw();
+  const now=new Map(rows().map(d=>[d.dataset.k,d]));
+  for(const [k,x] of along)if(x&&now.has(k))now.get(k).querySelector('.last').scrollLeft=x;
+  if(focus&&now.has(focus)&&!list.contains(document.activeElement))now.get(focus).querySelector('summary').focus({preventScroll:true});
+  const kept=hold.find(([k])=>now.has(k));
+  if(kept)scrollBy(0,top(now.get(kept[0]))-kept[1])}
 
 function set(k,v){F[k]=v;try{localStorage.setItem('picks',JSON.stringify(Object.fromEntries(KEEP.map(k=>[k,k==='view'&&F.old?'picks':F[k]]))))}catch(e){}draw()}
 for(const id of ['view','side','period'])$('#'+id).onclick=e=>{const b=e.target.closest('button');if(b){if(id==='view')F.old=false;set(id,b.dataset.v)}};
@@ -296,14 +312,28 @@ function load(fresh){
 async function fill(){
   try{const a=await fetch('/api/picks'),d=await a.json();if(!a.ok)throw Error(d.error);D=d;skew=Date.parse(d.now)-Date.now();failed='';loadedAt=Date.now()}
   catch(e){failed='Could not refresh just now. It tries again by itself.';if(!D)$('#updated').textContent='The lines could not be loaded. It tries again by itself.'}
-  draw();ask()}
+  redraw();ask()}
 // Drop games as they start, and get new lines and changed start times every few minutes. Phones stop timers in the background, so look again on return.
 function tick(){
   ask();
-  if(D&&[...new Set(live().map(r=>r.event))].join()!==shown)draw();
+  if(D&&[...new Set(live().map(r=>r.event))].join()!==shown)redraw();
   if(!document.hidden&&Date.now()-loadedAt>(D&&!failed?180000:15000))load()}
 setInterval(tick,5000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+// Injury news shows sooner: ask often whether any was saved since these picks were worked out, and load them again if so.
+// It says nothing when it fails, and loads once for each piece of news: tick() is what tries again.
+let asking=false,told=0;
+async function news(){
+  if(document.hidden||asking)return;
+  asking=true;
+  try{
+    const a=await fetch('/api/news',{signal:AbortSignal.timeout(20000)}),d=await a.json(),at=Date.parse(d.at);
+    if(loading)await loading;
+    if(!a.ok||!at||at<=told||d.wait||document.hidden||U.step!=='idle'||!D||at<=Date.parse(D.news))return;
+    told=at;await load()}
+  catch(e){}
+  finally{asking=false}}
+setInterval(news,30000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();news()}});
 load();
 </script>
 </body>
